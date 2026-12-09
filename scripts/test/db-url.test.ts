@@ -1,6 +1,6 @@
 import { SecretAccessError, SecretKeyMissingError, SecretNotFoundError } from "@kcw/secrets";
 import { describe, expect, it } from "vitest";
-import { DbNotConfigured, readDbUrl } from "../lib/db";
+import { DbNotConfigured, dbUrlFromSecret, readDbUrl } from "../lib/db";
 
 const URL_OK = "postgresql://migrator:synthetic@ep-example.invalid/kcw?sslmode=require";
 
@@ -38,5 +38,18 @@ describe("readDbUrl", () => {
     const err = await readDbUrl("s", async () => value, true).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DbNotConfigured);
     expect(String((err as Error).message)).not.toContain("pw-synthetic");
+  });
+});
+
+describe("dbUrlFromSecret", () => {
+  it("takes db_url from a JSON secret and the whole value of a plain parameter", async () => {
+    expect(await dbUrlFromSecret("/kcw/prod/migrator", async () => ({ db_url: URL_OK }))).toBe(URL_OK);
+    expect(await dbUrlFromSecret("/kcw/preview/pr-1/database-url", async () => URL_OK)).toBe(URL_OK);
+  });
+
+  it("reports a JSON secret without db_url as an unset key", async () => {
+    await expect(dbUrlFromSecret("/kcw/prod/migrator", async () => ({ other: "x" }))).rejects.toBeInstanceOf(
+      SecretKeyMissingError,
+    );
   });
 });

@@ -38,6 +38,20 @@ export async function readDbUrl(name: string, read: () => Promise<string>, optio
 }
 
 /**
+ * The URL in a secret: the `db_url` key of a JSON secret (e.g. /kcw/prod/migrator), or the whole value
+ * of a plain-string parameter (the preview URL, D21). Decided by the value's shape, not by the name.
+ */
+export async function dbUrlFromSecret(
+  name: string,
+  get: (name: string) => Promise<string | Readonly<Record<string, unknown>>>,
+): Promise<string> {
+  const value = await get(name);
+  if (typeof value === "string") return value;
+  if (!Object.hasOwn(value, "db_url")) throw new SecretKeyMissingError(name, "db_url");
+  return String(value.db_url);
+}
+
+/**
  * Opens the database chosen by the CLI flags. The URL is never printed.
  * Returns a SqlClient and a close function.
  */
@@ -55,7 +69,7 @@ export async function openDb(args: ParsedArgs): Promise<{ db: SqlClient; label: 
     const name = args.secret;
     url = await readDbUrl(
       name,
-      async () => (name.startsWith("/") ? String(await getSecret(name)) : await getSecret(name, "db_url")),
+      () => dbUrlFromSecret(name, getSecret),
       args["skip-if-unset"] === true,
     );
     label = `secret ${args.secret}`;
