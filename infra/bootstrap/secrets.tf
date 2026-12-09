@@ -20,6 +20,7 @@ locals {
     "kcw/github/qa-app"           = "private_key"
     "kcw/github/scraper-app"      = "private_key"
     "kcw/github/docs-app"         = "private_key"
+    "kcw/agent/deepseek"          = "deepseek_api_key (agent work jobs, D16)"
     "kcw/ci"                      = "neon_api_key (the preview provisioner key; CI only, never a preview runtime)"
     "kcw/ci/e2e-login"            = "e2e_login (preview login token; read by CI and by the preview server)"
   }
