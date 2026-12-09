@@ -96,7 +96,7 @@ apps/web/e2e/        Playwright tests (public pages, owner redirect, preview log
 packages/core/       shared types; src/models = model providers (Anthropic, DeepSeek, Fake, withFallback);
                      src/merge-input = the merge-rules CI artifact contract (name, shape, parser)
 packages/db/         migrations/*.sql, runner, synthetic seed (seeds/)
-packages/secrets/    getSecret/putSecret (names starting with "/" are SSM SecureString, all `/kcw/...` secrets; others Secrets Manager)
+packages/secrets/    getSecret/putSecret (names must start with "/": SSM SecureString, all `/kcw/...` secrets; Secrets Manager is removed)
 packages/demo-data/  deterministic simulated data for public pages
 packages/essays/     essays pipeline: discovery, crawl, fetch, extract (gutenberg-txt), match, validate, registry, db
 packages/xray/       X-ray registry (stub)
@@ -128,7 +128,7 @@ docs/                specs, design, research, agent playbooks, runbooks (owner)
 
 1. **No private data in the repo, fixtures, logs or public endpoints.** Seeds and fixtures are synthetic (`@kcw/demo-data`); essay fixtures are public domain only. Use reserved domains (`example.com`, `.invalid`) if an email-shaped string is ever needed. The repo, issues, PRs and CI logs are public.
 2. **No secrets anywhere in the repo or in output.** Read them at runtime with `@kcw/secrets` (`getSecret(name, key)`); environment variables hold secret *names* only (D9). Never print a secret value, a database URL, or an error message that might contain one (`scripts/lib/main.ts` prints messages only, no stack or objects). In workflows, secrets come from SSM Parameter Store through OIDC (`.github/actions/ssm-json-env`, every value line masked) and outputs that hold credentials are masked explicitly.
-3. **Where secrets live (D26):** fixed secrets are SSM SecureStrings (`/kcw/...`, one JSON parameter per reader, DESIGN §6); Terraform builds ARNs from names and never reads a value (except `/kcw/prod/origin-verify`, D25). Per-preview values are `/kcw/preview/pr-<n>/database-url` and `/kcw/preview/pr-<n>/origin-verify`, created and deleted by `infra/preview`. The Secrets Manager containers in `infra/bootstrap/secrets.tf` are unused and go in phase 2.
+3. **Where secrets live (D26):** fixed secrets are SSM SecureStrings (`/kcw/...`, one JSON parameter per reader, DESIGN §6); Terraform builds ARNs from names and never reads a value (except `/kcw/prod/origin-verify`, D25). Per-preview values are `/kcw/preview/pr-<n>/database-url` and `/kcw/preview/pr-<n>/origin-verify`, created and deleted by `infra/preview`. Secrets Manager is removed (phase 2); `infra/bootstrap/secrets.tf` only lists the fixed names, and the deploy role cannot write them.
 4. **Origin guard (D25):** the server Lambda answers 403 unless the request carries the `x-kcw-origin` header CloudFront adds. Do not remove `apps/web/src/server/origin-wrapper.ts` or the `kcw-origin-guard` wrapper in `open-next.config.ts`.
 5. **The preview login exists only in preview builds** (`KCW_ENV=preview` at build time, dead-code-eliminated otherwise). Prod builds are checked (`build-web`, `check-prod-bundle`); Terraform refuses a build made for the other environment.
 6. **Public pages import only `@kcw/demo-data` and `@kcw/xray`** from the workspace. ESLint enforces this for `apps/web/src/app/(public)/**` (`no-restricted-imports`); private server code goes in `apps/web/src/server/`.

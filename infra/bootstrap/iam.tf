@@ -113,13 +113,7 @@ data "aws_iam_policy_document" "preview_boundary" {
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}:parameter/kcw/preview/pr-&{aws:PrincipalTag/kcw:pr}/*"]
   }
-  # Only the e2e login token; the Neon key in /kcw/ci is for CI alone. The Secrets Manager statement stays
-  # until phase 2 of the move to SSM removes it.
-  statement {
-    sid       = "CiSecret"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/ci/e2e-login-??????"]
-  }
+  # Only the e2e login token; the Neon key in /kcw/ci is for CI alone.
   statement {
     sid       = "CiParameter"
     actions   = ["ssm:GetParameter"]
@@ -161,13 +155,7 @@ data "aws_iam_policy_document" "ci" {
       values   = ["preview/*"]
     }
   }
-  # /kcw/ci holds the Neon key (provisioner); /kcw/ci/e2e-login the preview login token. The Secrets Manager
-  # statement stays until phase 2 of the move to SSM removes it.
-  statement {
-    sid       = "CiSecret"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/ci-??????", "${local.secret_arn}:kcw/ci/e2e-login-??????"]
-  }
+  # /kcw/ci holds the Neon key (provisioner); /kcw/ci/e2e-login the preview login token.
   statement {
     sid       = "CiParameters"
     actions   = ["ssm:GetParameter"]
@@ -424,20 +412,9 @@ data "aws_iam_policy_document" "plan" {
   }
   # D25: the prod plan needs the origin header value; it is in the prod state anyway.
   statement {
-    sid       = "OriginVerifySecret"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/prod/origin-verify-??????"]
-  }
-  statement {
     sid       = "OriginVerifyParameter"
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}:parameter/kcw/prod/origin-verify"]
-  }
-  statement {
-    sid           = "NoOtherSecretValues"
-    effect        = "Deny"
-    actions       = ["secretsmanager:GetSecretValue"]
-    not_resources = ["${local.secret_arn}:kcw/prod/origin-verify-??????"]
   }
   statement {
     sid           = "NoOtherParameterValues"
@@ -455,22 +432,22 @@ data "aws_iam_policy_document" "plan" {
     ]
     resources = ["*"]
   }
-  # KMS decrypt only through Secrets Manager and SSM, which are themselves limited to origin-verify above, and
+  # KMS decrypt only through SSM, which is itself limited to origin-verify above, and
   # through Lambda, which decrypts function environment variables with the caller's permissions.
   # Without Lambda, refresh reads every function's environment as empty and each prod plan shows a
   # spurious change to environment.0.variables (CI run 39853350799). Function environments hold
   # names only, never secret values (D9).
-  # A plain Deny on kms:Decrypt would also block reading that secret: Secrets Manager and SSM decrypt with
+  # A plain Deny on kms:Decrypt would also block reading that parameter: SSM decrypts with
   # the caller's permissions (SecureStrings use the aws/ssm key).
   statement {
-    sid       = "NoDecryptOutsideSecretsManagerAndLambda"
+    sid       = "NoDecryptOutsideSsmAndLambda"
     effect    = "Deny"
     actions   = ["kms:Decrypt"]
     resources = ["*"]
     condition {
       test     = "StringNotEquals"
       variable = "kms:ViaService"
-      values   = ["secretsmanager.${local.region}.amazonaws.com", "ssm.${local.region}.amazonaws.com", "lambda.${local.region}.amazonaws.com"]
+      values   = ["ssm.${local.region}.amazonaws.com", "lambda.${local.region}.amazonaws.com"]
     }
   }
   # Object reads only for the prod state and the web bucket's public build output (needed to refresh
@@ -512,11 +489,6 @@ data "aws_iam_policy_document" "deploy" {
     resources = [local.state_arn]
   }
   statement {
-    sid       = "MigratorAndOriginSecrets"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/prod/migrator-??????", "${local.secret_arn}:kcw/prod/origin-verify-??????"]
-  }
-  statement {
     sid       = "MigratorAndOriginParameters"
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}:parameter/kcw/prod/migrator", "${local.ssm_arn}:parameter/kcw/prod/origin-verify"]
@@ -541,30 +513,25 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
   statement {
-    sid       = "NoOtherSecretValues"
-    effect    = "Deny"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["*"]
-    condition {
-      test     = "StringNotLike"
-      variable = "secretsmanager:SecretId"
-      values   = ["${local.secret_arn}:kcw/prod/migrator-??????", "${local.secret_arn}:kcw/prod/origin-verify-??????"]
-    }
-  }
-  statement {
     sid           = "NoOtherParameterValues"
     effect        = "Deny"
     actions       = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
     not_resources = ["${local.ssm_arn}:parameter/kcw/prod/migrator", "${local.ssm_arn}:parameter/kcw/prod/origin-verify"]
   }
   statement {
-    sid    = "BootstrapIsOwnerOnly"
+    sid       = "BootstrapIsOwnerOnly"
+    effect    = "Deny"
+    actions   = ["s3:DeleteBucket", "s3:PutBucketPolicy", "s3:PutBucketVersioning"]
+    resources = ["*"]
+  }
+  # The fixed /kcw/ parameters (secrets.tf) are owner-edited; prod Terraform only reads two of them.
+  statement {
+    sid    = "FixedParametersAreOwnerOnly"
     effect = "Deny"
     actions = [
-      "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret", "secretsmanager:DeleteSecret",
-      "secretsmanager:PutResourcePolicy", "s3:DeleteBucket", "s3:PutBucketPolicy", "s3:PutBucketVersioning",
+      "ssm:PutParameter", "ssm:DeleteParameter", "ssm:DeleteParameters", "ssm:LabelParameterVersion",
     ]
-    resources = ["*"]
+    resources = [for n in keys(local.parameters) : "${local.ssm_arn}:parameter/${n}"]
   }
 }
 
@@ -578,11 +545,6 @@ resource "aws_iam_role_policy" "deploy" {
 
 data "aws_iam_policy_document" "essay_ingest" {
   statement {
-    sid       = "PipelineSecret"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/prod/pipeline-??????"]
-  }
-  statement {
     sid       = "PipelineParameter"
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}:parameter/kcw/prod/pipeline"]
@@ -591,11 +553,6 @@ data "aws_iam_policy_document" "essay_ingest" {
     sid       = "PutEssayText"
     actions   = ["s3:PutObject"]
     resources = ["${aws_s3_bucket.pipelines.arn}/essays/text/*"]
-  }
-  statement {
-    sid       = "ModelsSecret"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/prod/models-??????"]
   }
   statement {
     sid       = "ModelsParameter"
@@ -614,11 +571,6 @@ resource "aws_iam_role_policy" "essay_ingest" {
 
 data "aws_iam_policy_document" "agent_model" {
   statement {
-    sid       = "DeepseekKey"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/agent/deepseek-??????"]
-  }
-  statement {
     sid       = "DeepseekKeyParameter"
     actions   = ["ssm:GetParameter"]
     resources = ["${local.ssm_arn}:parameter/kcw/agent/deepseek"]
@@ -636,11 +588,6 @@ resource "aws_iam_role_policy" "agent_model" {
 data "aws_iam_policy_document" "agent" {
   for_each = toset(local.github_apps)
 
-  statement {
-    sid       = "OwnAppKey"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = ["${local.secret_arn}:kcw/github/${each.key}-app-??????"]
-  }
   statement {
     sid       = "OwnAppKeyParameter"
     actions   = ["ssm:GetParameter"]

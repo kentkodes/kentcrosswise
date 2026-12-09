@@ -34,7 +34,3 @@ output "certificate_arn" {
   description = "us-east-1 certificate for the domain, *.domain and *.preview.domain (null without a domain)."
   value       = local.has_domain ? aws_acm_certificate_validation.this[0].certificate_arn : null
 }
-
-output "secret_names" {
-  value = sort(keys(aws_secretsmanager_secret.this))
-}

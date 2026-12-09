@@ -1,5 +1,5 @@
 // Lambda entry (Function URL, payload v2; the infra is P2-06). Wires the real dependencies:
-// the webhook secret from Secrets Manager (cached per process, D9), Postgres via node-postgres,
+// the webhook secret from SSM Parameter Store (cached per process, D9), Postgres via node-postgres,
 // SQS. Environment variables hold only secret *names*, the queue URL and sender ids.
 import { SQSClient } from "@aws-sdk/client-sqs";
 import { fromPg } from "@kcw/db";

@@ -58,7 +58,7 @@ variable "relay_environment" {
 }
 
 variable "langsmith_tracing" {
-  description = "LANGSMITH_TRACING for the orchestrator. The API key is read from Secrets Manager at cold start (D9), not set here."
+  description = "LANGSMITH_TRACING for the orchestrator. The API key is read from SSM Parameter Store at cold start (D9), not set here."
   type        = bool
   default     = true
 }

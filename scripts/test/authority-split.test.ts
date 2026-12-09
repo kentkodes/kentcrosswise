@@ -28,9 +28,7 @@ const ci = policyDoc("ci");
 const tag = "kcw-pr-&{aws:PrincipalTag/kcw:pr}";
 
 describe("preview runtime boundary", () => {
-  it("reads only the e2e login secret, never kcw/ci (the Neon key)", () => {
-    expect(statement(boundary, "CiSecret")).toContain("kcw/ci/e2e-login-??????");
-    expect(boundary).not.toContain("kcw/ci-??????");
+  it("reads only the e2e login parameter, never kcw/ci (the Neon key)", () => {
     const param = statement(boundary, "CiParameter");
     expect(param).toContain('actions   = ["ssm:GetParameter"]');
     expect(param).toContain('"${local.ssm_arn}:parameter/kcw/ci/e2e-login"');
@@ -63,9 +61,6 @@ describe("kcw-gh-ci", () => {
   });
 
   it("reads kcw/ci and kcw/ci/e2e-login", () => {
-    const secret = statement(ci, "CiSecret");
-    expect(secret).toContain("kcw/ci-??????");
-    expect(secret).toContain("kcw/ci/e2e-login-??????");
     const params = statement(ci, "CiParameters");
     expect(params).toContain('actions   = ["ssm:GetParameter"]');
     expect(params).toContain('"${local.ssm_arn}:parameter/kcw/ci", "${local.ssm_arn}:parameter/kcw/ci/e2e-login"');
@@ -164,7 +159,7 @@ describe("secret split", () => {
   });
 });
 
-describe("SSM parameter reads (phase 1 of the move from Secrets Manager)", () => {
+describe("SSM parameters are the only secret store (D26)", () => {
   const plan = policyDoc("plan");
   const deploy = policyDoc("deploy");
   const ORIGIN = '"${local.ssm_arn}:parameter/kcw/prod/origin-verify"';
@@ -179,7 +174,9 @@ describe("SSM parameter reads (phase 1 of the move from Secrets Manager)", () =>
     // The old blanket deny of SSM reads would also block origin-verify.
     expect(statement(plan, "NoDataReads")).not.toContain("ssm:Get");
     // The SecureString is decrypted through SSM with the caller's permissions.
-    expect(statement(plan, "NoDecryptOutsideSecretsManagerAndLambda")).toContain("ssm.${local.region}.amazonaws.com");
+    expect(statement(plan, "NoDecryptOutsideSsmAndLambda")).toContain(
+      'values   = ["ssm.${local.region}.amazonaws.com", "lambda.${local.region}.amazonaws.com"]',
+    );
   });
 
   it("the deploy role reads only the migrator and origin-verify parameters", () => {
@@ -197,6 +194,20 @@ describe("SSM parameter reads (phase 1 of the move from Secrets Manager)", () =>
       "parameter/kcw/prod/pipeline",
       "parameter/kcw/prod/models",
     ]);
+  });
+
+  it("bootstrap has no Secrets Manager resource, grant or output, and the deploy role cannot write the fixed parameters", () => {
+    for (const f of readdirSync(path.join(root, "infra/bootstrap")).filter((n) => n.endsWith(".tf"))) {
+      expect(code(`infra/bootstrap/${f}`), f).not.toMatch(/secretsmanager|secret_arn|secret_names/);
+    }
+    const guard = statement(deploy, "FixedParametersAreOwnerOnly");
+    expect(guard).toMatch(/effect\s*=\s*"Deny"/);
+    for (const a of ["ssm:PutParameter", "ssm:DeleteParameter", "ssm:DeleteParameters", "ssm:LabelParameterVersion"]) {
+      expect(guard).toContain(`"${a}"`);
+    }
+    expect(guard).toContain("local.parameters");
+    expect(statement(deploy, "BootstrapIsOwnerOnly")).not.toContain("ssm:");
+    expect(deploy).not.toMatch(/StringNotLike/);
   });
 
   it("the prod and preview stacks no longer look up Secrets Manager secrets or read values but origin-verify", () => {

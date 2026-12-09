@@ -2,7 +2,7 @@ import { SecretStore, type SecretJson } from "./store";
 
 export * from "./errors";
 export { SecretStore, isSsmName } from "./store";
-export type { SecretJson, SecretStoreOptions, SecretsManagerLike, SsmLike } from "./store";
+export type { SecretJson, SecretStoreOptions, SsmLike } from "./store";
 export { FakeAwsSecrets, createFakeSecrets } from "./fake";
 
 let defaultStore: SecretStore | undefined;
@@ -19,7 +19,7 @@ export function setDefaultSecretStore(store: SecretStore | undefined): void {
 }
 
 /**
- * Read a secret. Names starting with "/" are SSM SecureString parameters, others Secrets Manager.
+ * Read a secret: an SSM SecureString parameter, so the name starts with "/" (D26).
  * Without `key`: the parsed JSON object, or the raw string. With `key`: that key as a string.
  */
 export function getSecret(name: string): Promise<string | SecretJson>;

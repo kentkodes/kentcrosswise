@@ -1,4 +1,4 @@
-// Auth.js v5 for the owner area. Settings are read from Secrets Manager at first use (D9),
+// Auth.js v5 for the owner area. Settings are read from SSM Parameter Store at first use (D9),
 // so the config is built lazily per request (cached settings, see @kcw/secrets).
 import { defaultSecretStore } from "@kcw/secrets";
 import NextAuth from "next-auth";

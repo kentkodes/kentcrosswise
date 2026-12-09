@@ -1,8 +1,3 @@
-import {
-  GetSecretValueCommand,
-  PutSecretValueCommand,
-  SecretsManagerClient,
-} from "@aws-sdk/client-secrets-manager";
 import { GetParameterCommand, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import {
   SecretAccessError,
@@ -11,11 +6,6 @@ import {
   SecretKeyMissingError,
   SecretNotFoundError,
 } from "./errors";
-
-/** The part of the AWS SDK v3 Secrets Manager client we use. Inject a fake in tests. */
-export interface SecretsManagerLike {
-  send(command: GetSecretValueCommand | PutSecretValueCommand): Promise<unknown>;
-}
 
 /** The part of the AWS SDK v3 SSM client we use. Inject a fake in tests. */
 export interface SsmLike {
@@ -26,19 +16,23 @@ export type SecretJson = Readonly<Record<string, unknown>>;
 
 export interface SecretStoreOptions {
   /** Defaults to a real client in `region`, created on first use. */
-  secretsManager?: SecretsManagerLike;
-  /** Defaults to a real client in `region`, created on first use. */
   ssm?: SsmLike;
   /** Defaults to AWS_REGION, then us-east-1 (D23). */
   region?: string;
 }
 
-/** Names starting with "/" are SSM Parameter Store SecureStrings (D21); everything else is Secrets Manager. */
+/** Every secret is an SSM Parameter Store SecureString (D26), so its name starts with "/". */
 export function isSsmName(name: string): boolean {
   return name.startsWith("/");
 }
 
-const NOT_FOUND = new Set(["ResourceNotFoundException", "ParameterNotFound"]);
+function requireSsmName(name: string): void {
+  if (!isSsmName(name)) {
+    throw new SecretFormatError(`Secret name "${name}" must start with "/" (an SSM Parameter Store name)`, name);
+  }
+}
+
+const NOT_FOUND = new Set(["ParameterNotFound"]);
 
 function errorName(err: unknown): string | undefined {
   return typeof err === "object" && err !== null && "name" in err && typeof err.name === "string"
@@ -56,12 +50,10 @@ function errorName(err: unknown): string | undefined {
 export class SecretStore {
   readonly #opts: SecretStoreOptions;
   readonly #cache = new Map<string, Promise<string>>();
-  #sm: SecretsManagerLike | undefined;
   #ssm: SsmLike | undefined;
 
   constructor(opts: SecretStoreOptions = {}) {
     this.#opts = opts;
-    this.#sm = opts.secretsManager;
     this.#ssm = opts.ssm;
   }
 
@@ -85,15 +77,12 @@ export class SecretStore {
 
   /** Replaces the whole value. Objects are stored as JSON. Updates the cache. */
   async put(name: string, value: string | SecretJson): Promise<void> {
+    requireSsmName(name);
     const raw = typeof value === "string" ? value : JSON.stringify(value);
     try {
-      if (isSsmName(name)) {
-        await this.#ssmClient().send(
-          new PutParameterCommand({ Name: name, Value: raw, Type: "SecureString", Overwrite: true }),
-        );
-      } else {
-        await this.#smClient().send(new PutSecretValueCommand({ SecretId: name, SecretString: raw }));
-      }
+      await this.#ssmClient().send(
+        new PutParameterCommand({ Name: name, Value: raw, Type: "SecureString", Overwrite: true }),
+      );
     } catch (err) {
       throw mapAwsError(err, name, "write");
     }
@@ -120,6 +109,7 @@ export class SecretStore {
   }
 
   #raw(name: string): Promise<string> {
+    requireSsmName(name);
     const hit = this.#cache.get(name);
     if (hit) return hit;
     const pending = this.#fetch(name);
@@ -132,21 +122,12 @@ export class SecretStore {
 
   async #fetch(name: string): Promise<string> {
     try {
-      if (isSsmName(name)) {
-        const out = (await this.#ssmClient().send(
-          new GetParameterCommand({ Name: name, WithDecryption: true }),
-        )) as { Parameter?: { Value?: string } };
-        const value = out.Parameter?.Value;
-        if (value === undefined) throw new SecretNotFoundError(`Parameter "${name}" has no value`, name);
-        return value;
-      }
-      const out = (await this.#smClient().send(new GetSecretValueCommand({ SecretId: name }))) as {
-        SecretString?: string;
-        SecretBinary?: Uint8Array;
-      };
-      if (out.SecretString !== undefined) return out.SecretString;
-      if (out.SecretBinary !== undefined) return new TextDecoder().decode(out.SecretBinary);
-      throw new SecretNotFoundError(`Secret "${name}" has no value`, name);
+      const out = (await this.#ssmClient().send(
+        new GetParameterCommand({ Name: name, WithDecryption: true }),
+      )) as { Parameter?: { Value?: string } };
+      const value = out.Parameter?.Value;
+      if (value === undefined) throw new SecretNotFoundError(`Parameter "${name}" has no value`, name);
+      return value;
     } catch (err) {
       throw mapAwsError(err, name, "read");
     }
@@ -154,11 +135,6 @@ export class SecretStore {
 
   #region(): string {
     return this.#opts.region ?? process.env.AWS_REGION ?? "us-east-1";
-  }
-
-  #smClient(): SecretsManagerLike {
-    this.#sm ??= new SecretsManagerClient({ region: this.#region() });
-    return this.#sm;
   }
 
   #ssmClient(): SsmLike {

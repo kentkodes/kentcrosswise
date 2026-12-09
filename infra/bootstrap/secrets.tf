@@ -1,8 +1,10 @@
-# Empty secret containers (DESIGN §6, D19, D25). Values are pasted by the owner in the console
-# (Secrets Manager > secret > Retrieve secret value > Edit > Key/value). Terraform never holds a value.
+# The fixed SSM Parameter Store SecureString names under /kcw/ and the JSON keys each holds (DESIGN §6, D19, D25, D26).
+# The owner creates and edits them in the console (Systems Manager > Parameter Store > Create/Edit parameter, type
+# SecureString, value a JSON object with the keys below). Terraform creates no parameter and holds no value; it only
+# uses these names to deny the prod deploy role any write to them (BootstrapIsOwnerOnly in iam.tf).
 
 locals {
-  secrets = {
+  parameters = {
     "kcw/prod/web"                = "auth_secret, google_client_id, google_client_secret, owner_email, vapid_public, vapid_private, db_url, db_url_public"
     "kcw/prod/models"             = "anthropic_api_key, typesafe_api_key, langsmith_api_key"
     "kcw/prod/router"             = "deepseek_api_key (read only by the prod web server for entry routing)"
@@ -21,10 +23,4 @@ locals {
     "kcw/ci"                      = "neon_api_key (the preview provisioner key; CI only, never a preview runtime)"
     "kcw/ci/e2e-login"            = "e2e_login (preview login token; read by CI and by the preview server)"
   }
-}
-
-resource "aws_secretsmanager_secret" "this" {
-  for_each    = local.secrets
-  name        = each.key
-  description = "Keys: ${each.value}. See DESIGN.md section 6."
 }
