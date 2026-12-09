@@ -71,11 +71,11 @@ jobs:
           aws-region: us-east-1
           role-duration-seconds: 3600
 
-      # Direct (non-pooled) URL of migrator_app in kcw/prod/migrator (docs/runbooks/prod-db.md).
+      # Direct (non-pooled) URL of migrator_app in /kcw/prod/migrator (docs/runbooks/prod-db.md).
       # A missing or broken URL fails the deploy (DESIGN §11). Migrations are expand-only
       # (docs/runbooks/release-recovery.md), so the previous build keeps working if apply then fails.
       - name: Migrate prod
-        run: pnpm migrate --secret kcw/prod/migrator
+        run: pnpm migrate --secret /kcw/prod/migrator
 
       - name: Terraform init infra/prod
         env:

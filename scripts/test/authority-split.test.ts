@@ -1,5 +1,5 @@
 // AR1 slice 1 source contracts (authority and secret split): no credentials, AWS requests or state.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -31,6 +31,10 @@ describe("preview runtime boundary", () => {
   it("reads only the e2e login secret, never kcw/ci (the Neon key)", () => {
     expect(statement(boundary, "CiSecret")).toContain("kcw/ci/e2e-login-??????");
     expect(boundary).not.toContain("kcw/ci-??????");
+    const param = statement(boundary, "CiParameter");
+    expect(param).toContain('actions   = ["ssm:GetParameter"]');
+    expect(param).toContain('"${local.ssm_arn}:parameter/kcw/ci/e2e-login"');
+    expect(boundary).not.toMatch(/parameter\/kcw\/ci"/);
   });
 
   it("scopes every PR resource to the role's own kcw:pr tag, exactly or with a dash suffix", () => {
@@ -62,6 +66,9 @@ describe("kcw-gh-ci", () => {
     const secret = statement(ci, "CiSecret");
     expect(secret).toContain("kcw/ci-??????");
     expect(secret).toContain("kcw/ci/e2e-login-??????");
+    const params = statement(ci, "CiParameters");
+    expect(params).toContain('actions   = ["ssm:GetParameter"]');
+    expect(params).toContain('"${local.ssm_arn}:parameter/kcw/ci", "${local.ssm_arn}:parameter/kcw/ci/e2e-login"');
   });
 
   it("cannot create or update OACs or cache policies, only delete legacy ones", () => {
@@ -128,30 +135,92 @@ describe("secret split", () => {
   });
 
   it("the preview server reads only kcw/ci/e2e-login", () => {
-    expect(preview).toMatch(/secret_names\s*=\s*\["kcw\/ci\/e2e-login"\]/);
-    expect(preview).toMatch(/KCW_CI_SECRET\s*=\s*"kcw\/ci\/e2e-login"/);
-    expect(preview).not.toContain('"kcw/ci"');
-    expect(read("apps/web/src/auth/preview-login.ts")).toContain('DEFAULT_CI_SECRET = "kcw/ci/e2e-login"');
+    expect(preview).toMatch(/secret_names\s*=\s*\["\/kcw\/ci\/e2e-login"\]/);
+    expect(preview).toMatch(/KCW_CI_SECRET\s*=\s*"\/kcw\/ci\/e2e-login"/);
+    expect(preview).not.toContain('"/kcw/ci"');
+    expect(read("apps/web/src/auth/preview-login.ts")).toContain('DEFAULT_CI_SECRET = "/kcw/ci/e2e-login"');
   });
 
   it("the prod web server reads kcw/prod/router, the orchestrator keeps kcw/prod/models", () => {
     // The web server's secrets, exactly: its own two, plus the Google refresh token it reads and
     // rewrites at consent. Never the orchestrator's secrets.
     const webSecrets = /module "web_secrets" \{[^}]*?names\s*=\s*\[([^\]]*)\]/.exec(prod)?.[1] ?? "";
-    expect(webSecrets.match(/"[^"]+"/g)).toEqual(['"kcw/prod/web"', '"kcw/prod/router"', '"kcw/prod/google-owner-token"']);
-    expect(prod).toContain('writable_secret_names = ["kcw/prod/google-owner-token", "kcw/prod/google-demo-token"]');
-    expect(prod).toMatch(/KCW_GOOGLE_DEMO_TOKEN_SECRET\s*=\s*"kcw\/prod\/google-demo-token"/);
-    expect(prod).toMatch(/KCW_WEB_SECRET\s*=\s*"kcw\/prod\/web"\s*KCW_MODELS_SECRET\s*=\s*"kcw\/prod\/router"/);
-    expect(prod).toContain('names  = ["kcw/prod/orchestrator", "kcw/prod/models"]');
+    expect(webSecrets.match(/"[^"]+"/g)).toEqual(['"/kcw/prod/web"', '"/kcw/prod/router"', '"/kcw/prod/google-owner-token"']);
+    expect(prod).toContain('writable_secret_names = ["/kcw/prod/google-owner-token", "/kcw/prod/google-demo-token"]');
+    expect(prod).toMatch(/KCW_GOOGLE_DEMO_TOKEN_SECRET\s*=\s*"\/kcw\/prod\/google-demo-token"/);
+    expect(prod).toMatch(/KCW_WEB_SECRET\s*=\s*"\/kcw\/prod\/web"\s*KCW_MODELS_SECRET\s*=\s*"\/kcw\/prod\/router"/);
+    expect(prod).toContain('names  = ["/kcw/prod/orchestrator", "/kcw/prod/models"]');
   });
 
   it("ci.yml reads no secrets; the trusted preview reads kcw/ci and takes the e2e login from an environment secret", () => {
     const ciYml = read(".github/workflows/ci.yml");
     expect(ciYml).not.toContain("kcw/ci");
+    expect(ciYml).not.toContain("ssm-json-env");
     expect(ciYml).not.toContain("AWS_ROLE_CI_ARN");
     const trusted = read(".github/workflows/preview-trusted.yml");
-    expect(trusted).toContain("KCW_CI, kcw/ci");
-    expect(trusted).not.toContain("KCW_E2E, kcw/ci/e2e-login");
+    expect(trusted).toContain("KCW_CI, /kcw/ci");
+    expect(trusted).not.toContain("KCW_E2E, /kcw/ci/e2e-login");
     expect(trusted).toContain("KCW_E2E_LOGIN: ${{ secrets.E2E_LOGIN }}");
   });
 });
+
+describe("SSM parameter reads (phase 1 of the move from Secrets Manager)", () => {
+  const plan = policyDoc("plan");
+  const deploy = policyDoc("deploy");
+  const ORIGIN = '"${local.ssm_arn}:parameter/kcw/prod/origin-verify"';
+  const MIGRATOR = '"${local.ssm_arn}:parameter/kcw/prod/migrator"';
+
+  it("the PR plan role reads only origin-verify, and every other parameter value is denied", () => {
+    expect(statement(plan, "OriginVerifyParameter")).toContain(`resources = [${ORIGIN}]`);
+    const deny = statement(plan, "NoOtherParameterValues");
+    expect(deny).toMatch(/effect\s*=\s*"Deny"/);
+    expect(deny).toContain('"ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"');
+    expect(deny).toContain(`not_resources = [${ORIGIN}]`);
+    // The old blanket deny of SSM reads would also block origin-verify.
+    expect(statement(plan, "NoDataReads")).not.toContain("ssm:Get");
+    // The SecureString is decrypted through SSM with the caller's permissions.
+    expect(statement(plan, "NoDecryptOutsideSecretsManagerAndLambda")).toContain("ssm.${local.region}.amazonaws.com");
+  });
+
+  it("the deploy role reads only the migrator and origin-verify parameters", () => {
+    expect(statement(deploy, "MigratorAndOriginParameters")).toContain(`resources = [${MIGRATOR}, ${ORIGIN}]`);
+    const deny = statement(deploy, "NoOtherParameterValues");
+    expect(deny).toMatch(/effect\s*=\s*"Deny"/);
+    expect(deny).toContain(`not_resources = [${MIGRATOR}, ${ORIGIN}]`);
+  });
+
+  it("essay-ingest reads only the pipeline and models parameters", () => {
+    const ingest = policyDoc("essay_ingest");
+    expect(statement(ingest, "PipelineParameter")).toContain('"${local.ssm_arn}:parameter/kcw/prod/pipeline"');
+    expect(statement(ingest, "ModelsParameter")).toContain('"${local.ssm_arn}:parameter/kcw/prod/models"');
+    expect([...ingest.matchAll(/parameter\/kcw\/[a-z/-]+/g)].map((m) => m[0])).toEqual([
+      "parameter/kcw/prod/pipeline",
+      "parameter/kcw/prod/models",
+    ]);
+  });
+
+  it("the prod and preview stacks no longer look up Secrets Manager secrets or read values but origin-verify", () => {
+    for (const f of ["infra/prod/main.tf", "infra/prod/pipelines.tf", "infra/preview/main.tf"]) {
+      expect(code(f), f).not.toContain("secretsmanager");
+    }
+    expect(code("infra/modules/secrets/main.tf")).not.toMatch(/secretsmanager|data "aws_ssm_parameter"/);
+    for (const f of ["web", "orchestrator", "scheduler", "pipelines"]) {
+      const text = readdirTf(`infra/modules/${f}`);
+      expect(text, f).not.toContain("secretsmanager");
+    }
+    expect([...code("infra/prod/main.tf").matchAll(/data "aws_ssm_parameter" "(\w+)"/g)].map((m) => m[1])).toEqual(["origin_verify"]);
+  });
+
+  it("the web server may write only the listed parameters", () => {
+    const lambda = code("infra/modules/web/lambda.tf");
+    expect(lambda).toMatch(/actions\s*=\s*\["ssm:PutParameter"\]\s*resources\s*=\s*local\.writable_ssm_arns/);
+    expect(lambda).not.toContain("PutSecretValue");
+  });
+});
+
+function readdirTf(dir: string): string {
+  return readdirSync(path.join(root, dir))
+    .filter((f) => f.endsWith(".tf"))
+    .map((f) => code(`${dir}/${f}`))
+    .join("\n");
+}

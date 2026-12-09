@@ -35,7 +35,9 @@ describe.each(WORKFLOW_AGENTS)("isolated %s workflow", (agent) => {
     expect(job.prepare).not.toMatch(/id-token: write|aws-actions|create-github-app-token/);
   });
   it("pins all trusted source and avoids caches and lifecycle scripts before privilege",()=>{
-    expect(yml).not.toMatch(/uses: actions\/cache|cache: true|ref: main|uses: \.\//);
+    expect(yml).not.toMatch(/uses: actions\/cache|cache: true|ref: main/);
+    // The only local action is the SSM reader, from the pinned trusted checkout (never payload/).
+    expect([...new Set(yml.match(/uses: \.\/\S+/g))]).toEqual(["uses: ./.github/actions/ssm-json-env"]);
     expect(yml).not.toMatch(/pnpm exec tsx (?!--tsconfig scripts\/tsconfig\.json)/);
     for (const name of Object.keys(job)) {
       expect(job[name]).toContain('ref: ${{ github.sha }}');
@@ -48,7 +50,7 @@ describe.each(WORKFLOW_AGENTS)("isolated %s workflow", (agent) => {
   it("normalizes and masks the fetched App key only on the trusted publisher before token minting", () => {
     const command = "pnpm exec tsx --tsconfig scripts/tsconfig.json scripts/agent-private-key.ts";
     expect(job.publish!.split(command)).toHaveLength(2);
-    expect(job.publish!.indexOf("uses: aws-actions/aws-secretsmanager-get-secrets")).toBeLessThan(job.publish!.indexOf(command));
+    expect(job.publish!.indexOf("uses: ./.github/actions/ssm-json-env")).toBeLessThan(job.publish!.indexOf(command));
     expect(job.publish!.indexOf(command)).toBeLessThan(job.publish!.indexOf("uses: actions/create-github-app-token"));
     expect(job.publish).toContain("private-key: ${{ env.KCW_APP_PRIVATE_KEY }}");
     for (const [name, content] of Object.entries(job)) if (name !== "publish") {
@@ -108,20 +110,20 @@ describe.each(WORKFLOW_AGENTS)("isolated %s workflow", (agent) => {
   });
   if (agent === 'qa') it("reads no model key and assumes no model AWS role in QA", () => {
     expect(yml).not.toContain("AWS_ROLE_AGENT_MODEL_ARN");
-    expect(yml).not.toContain("kcw/agent/deepseek");
+    expect(yml).not.toContain("/kcw/agent/deepseek");
     expect(job.work).not.toContain("aws-actions");
     expect(job.work).not.toContain("ANTHROPIC_BASE_URL");
   });
   if (agent !== 'qa') it("reads the model key after the payload install and before the model step, with AWS credentials cleared for the model", () => {
     const w = job.work!;
     const aws = w.indexOf("uses: aws-actions/configure-aws-credentials");
-    const secrets = w.indexOf("uses: aws-actions/aws-secretsmanager-get-secrets");
+    const secrets = w.indexOf("uses: ./.github/actions/ssm-json-env");
     const model = w.indexOf("uses: anthropics/claude-code-action");
     expect(w.indexOf("pnpm --dir payload install")).toBeLessThan(aws);
     expect(aws).toBeLessThan(secrets);
     expect(secrets).toBeLessThan(model);
     expect(w).toContain("role-to-assume: ${{ vars.AWS_ROLE_AGENT_MODEL_ARN }}");
-    expect(w).toContain("DEEPSEEK, kcw/agent/deepseek");
+    expect(w).toContain("DEEPSEEK, /kcw/agent/deepseek");
     const modelStep = w.slice(model, w.indexOf("        with:", model));
     expect(modelStep).toContain('AWS_ACCESS_KEY_ID: ""');
     expect(modelStep).toContain('AWS_SECRET_ACCESS_KEY: ""');

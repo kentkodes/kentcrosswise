@@ -94,14 +94,15 @@ describe("pipeline module IAM", () => {
     const actions = [...runtime.matchAll(/actions\s*=\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((v) => v[1]));
     expect(actions.sort()).toEqual([
       "logs:CreateLogStream", "logs:PutLogEvents", "s3:GetObject", "s3:ListBucket", "s3:PutObject",
-      "secretsmanager:GetSecretValue", "sqs:SendMessage", "ssm:GetParameter",
+      "sqs:SendMessage", "ssm:GetParameter",
     ]);
     expect(runtime).toContain('resources = ["${local.bucket_arn}/${local.metadata_prefix}/*"]');
     expect(runtime).toMatch(/variable = "s3:prefix"\s*values\s*= \["\$\{local\.metadata_prefix\}\/\*"\]/);
     expect(runtime).toContain("resources = [aws_sqs_queue.essay_urls.arn]");
     expect(runtime).toContain('resources = ["${aws_cloudwatch_log_group.watcher.arn}:*"]');
     expect(moduleMain).toContain('metadata_prefix = "pipelines/meta"');
-    expect(moduleMain).toContain(":secret:${var.credential_name}-??????");
+    expect(moduleMain).toContain('parameter/${trimprefix(var.credential_name, "/")}');
+    expect(moduleMain).not.toContain("secretsmanager");
   });
 
   it("puts the boundary on both roles", () => {

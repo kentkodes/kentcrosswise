@@ -89,8 +89,8 @@ describe("settings", () => {
     google_client_secret: "synthetic-client-secret",
   };
 
-  it("prod reads kcw/prod/web by default, or the name in KCW_WEB_SECRET", async () => {
-    const { store, aws } = createFakeSecrets({ "kcw/prod/web": web, "kcw/other/web": web });
+  it("prod reads /kcw/prod/web by default, or the name in KCW_WEB_SECRET", async () => {
+    const { store, aws } = createFakeSecrets({ "/kcw/prod/web": web, "kcw/other/web": web });
     const s = await loadProdSettings({}, store);
     expect(s).toEqual({
       authSecret: web.auth_secret,
@@ -98,23 +98,23 @@ describe("settings", () => {
       google: { clientId: web.google_client_id, clientSecret: web.google_client_secret },
     });
     await loadProdSettings({ KCW_WEB_SECRET: "kcw/other/web" }, store);
-    expect(new Set(aws.calls.map((c) => c.name))).toEqual(new Set(["kcw/prod/web", "kcw/other/web"]));
+    expect(new Set(aws.calls.map((c) => c.name))).toEqual(new Set(["/kcw/prod/web", "kcw/other/web"]));
   });
 
   it("prod rejects a short auth secret or a bad owner email", async () => {
-    const short = createFakeSecrets({ "kcw/prod/web": { ...web, auth_secret: "short" } });
+    const short = createFakeSecrets({ "/kcw/prod/web": { ...web, auth_secret: "short" } });
     await expect(loadProdSettings({}, short.store)).rejects.toThrow(/auth_secret/);
-    const bad = createFakeSecrets({ "kcw/prod/web": { ...web, owner_email: "nobody" } });
+    const bad = createFakeSecrets({ "/kcw/prod/web": { ...web, owner_email: "nobody" } });
     await expect(loadProdSettings({}, bad.store)).rejects.toThrow(/owner_email/);
   });
 
   it("prod fails when a key is missing", async () => {
-    const { store } = createFakeSecrets({ "kcw/prod/web": { auth_secret: web.auth_secret } });
+    const { store } = createFakeSecrets({ "/kcw/prod/web": { auth_secret: web.auth_secret } });
     await expect(loadProdSettings({}, store)).rejects.toThrow(/owner_email|google/);
   });
 
-  it("preview reads e2e_login from kcw/ci/e2e-login, or KCW_E2E_LOGIN locally", async () => {
-    const { store, aws } = createFakeSecrets({ "kcw/ci/e2e-login": { e2e_login: TOKEN } });
+  it("preview reads e2e_login from /kcw/ci/e2e-login, or KCW_E2E_LOGIN locally", async () => {
+    const { store, aws } = createFakeSecrets({ "/kcw/ci/e2e-login": { e2e_login: TOKEN } });
     const fromSecret = await loadPreviewSettings({}, store);
     expect(fromSecret).toEqual({
       authSecret: derivePreviewAuthSecret(TOKEN),

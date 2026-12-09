@@ -32,14 +32,14 @@ describe("createOriginGuard", () => {
   it("loads the expected value once (name + key) and checks every request", async () => {
     const loadSecret = vi.fn(async () => VALUE);
     const guard = createOriginGuard({
-      env: { ...lambdaEnv, KCW_ORIGIN_VERIFY_SECRET: "kcw/prod/origin-verify", KCW_ORIGIN_VERIFY_KEY: "origin_verify" },
+      env: { ...lambdaEnv, KCW_ORIGIN_VERIFY_SECRET: "/kcw/prod/origin-verify", KCW_ORIGIN_VERIFY_KEY: "origin_verify" },
       loadSecret,
     });
     expect(await guard({})).toBe("deny");
     expect(await guard({ [ORIGIN_HEADER]: "wrong" })).toBe("deny");
     expect(await guard({ [ORIGIN_HEADER]: VALUE })).toBe("allow");
     expect(loadSecret).toHaveBeenCalledTimes(1);
-    expect(loadSecret).toHaveBeenCalledWith("kcw/prod/origin-verify", "origin_verify");
+    expect(loadSecret).toHaveBeenCalledWith("/kcw/prod/origin-verify", "origin_verify");
   });
 
   it("reads SSM parameters without a key", async () => {

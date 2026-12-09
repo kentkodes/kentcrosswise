@@ -98,24 +98,27 @@ data "aws_acm_certificate" "this" {
 }
 
 # D25: the CloudFront -> server origin header value. Its own secret (filled by the owner), so the
-# PR plan role can read this one value without reading kcw/prod/web.
+# PR plan role can read this one value without reading /kcw/prod/web.
 locals {
-  origin_verify_secret = "kcw/prod/origin-verify"
+  origin_verify_secret = "/kcw/prod/origin-verify"
 }
 
-data "aws_secretsmanager_secret_version" "origin_verify" {
-  secret_id = local.origin_verify_secret
+# The one value Terraform reads: CloudFront needs it as a literal header, and it already sits in state and the
+# CloudFront config (modules/web variable origin_verify_value). Every other secret is only named, never read.
+data "aws_ssm_parameter" "origin_verify" {
+  name            = local.origin_verify_secret
+  with_decryption = true
 }
 
-# kcw/prod/router: only the DeepSeek key for entry routing (H3), so the web server never reads the
+# /kcw/prod/router: only the DeepSeek key for entry routing (H3), so the web server never reads the
 # orchestrator's models secret (AR1). The web server reads it through KCW_MODELS_SECRET (name kept).
 module "web_secrets" {
   source = "../modules/secrets"
   names = [
-    "kcw/prod/web",
-    "kcw/prod/router",
-    # The web server reads and rewrites the Google refresh token (writable_secret_names).
-    "kcw/prod/google-owner-token",
+    "/kcw/prod/web",
+    "/kcw/prod/router",
+    # The web server reads and rewrites the Google refresh token (writable_secret_names); the parameter is created at consent.
+    "/kcw/prod/google-owner-token",
   ]
 }
 
@@ -138,10 +141,9 @@ module "web" {
   route53_zone_id     = local.has_domain ? data.aws_route53_zone.this[0].zone_id : null
   secret_names        = module.web_secrets.names
 
-  # Rewritten by the web app: the Google refresh tokens at consent (the owner's, and the dummy calendar account's for
-  # the public log, PL7). Each is also readable. The demo token is not in web_secrets.names, so a plan does not need
-  # the secret to exist: until the bootstrap apply creates it, connecting the demo calendar fails and nothing else.
-  writable_secret_names = ["kcw/prod/google-owner-token", "kcw/prod/google-demo-token"]
+  # Rewritten by the web app (ssm:PutParameter creates a parameter that does not exist yet): the Google refresh
+  # tokens at consent (the owner's, and the dummy calendar account's for the public log, PL7). Each is also readable.
+  writable_secret_names = ["/kcw/prod/google-owner-token", "/kcw/prod/google-demo-token"]
 
   # Web-side jobs (apps/web/src/server/jobs): inbox-push on the sweeper's quarter hours so it shares
   # the sweeper's database wake-up.
@@ -149,7 +151,7 @@ module "web" {
     "inbox-push" = "cron(0/15 * * * ? *)"
   }
 
-  origin_verify_value       = jsondecode(data.aws_secretsmanager_secret_version.origin_verify.secret_string)["origin_verify"]
+  origin_verify_value       = jsondecode(data.aws_ssm_parameter.origin_verify.value)["origin_verify"]
   origin_verify_secret_name = local.origin_verify_secret
   origin_verify_secret_key  = "origin_verify"
 
@@ -160,12 +162,12 @@ module "web" {
   essay_text_bucket_arn = "arn:aws:s3:::${local.essay_text_bucket}"
 
   server_environment = {
-    KCW_WEB_SECRET               = "kcw/prod/web"
-    KCW_MODELS_SECRET            = "kcw/prod/router"
+    KCW_WEB_SECRET               = "/kcw/prod/web"
+    KCW_MODELS_SECRET            = "/kcw/prod/router"
     KCW_ORCHESTRATOR_QUEUE_URL   = module.orchestrator.queue_url
     ESSAY_TEXT_BUCKET            = local.essay_text_bucket
-    KCW_GOOGLE_TOKEN_SECRET      = "kcw/prod/google-owner-token"
-    KCW_GOOGLE_DEMO_TOKEN_SECRET = "kcw/prod/google-demo-token"
+    KCW_GOOGLE_TOKEN_SECRET      = "/kcw/prod/google-owner-token"
+    KCW_GOOGLE_DEMO_TOKEN_SECRET = "/kcw/prod/google-demo-token"
   }
 }
 
@@ -174,14 +176,14 @@ module "web" {
 
 module "orchestrator_secrets" {
   source = "../modules/secrets"
-  names  = ["kcw/prod/orchestrator", "kcw/prod/models"]
+  names  = ["/kcw/prod/orchestrator", "/kcw/prod/models"]
 }
 
 # Relay (P2-05): the webhook secret, plus its own DB secret so it cannot read the orchestrator's
-# App key in kcw/prod/orchestrator. Both containers come from infra/bootstrap.
+# App key in /kcw/prod/orchestrator. Both parameters are created by the owner (docs/runbooks/bootstrap.md).
 locals {
-  relay_webhook_secret = "kcw/github/webhook-secret"
-  relay_db_secret      = "kcw/prod/relay"
+  relay_webhook_secret = "/kcw/github/webhook-secret"
+  relay_db_secret      = "/kcw/prod/relay"
 }
 
 module "relay_secrets" {
@@ -198,14 +200,13 @@ module "orchestrator" {
 
   orchestrator_secret_names = module.orchestrator_secrets.names
 
-  # The lookups above make the plan fail early if a secret container is missing.
   relay_webhook_secret_name = module.relay_secrets.names[0]
   relay_db_secret_name      = module.relay_secrets.names[1]
   relay_allowed_sender_ids  = var.relay_allowed_sender_ids
 
   orchestrator_environment = {
-    KCW_ORCHESTRATOR_SECRET = "kcw/prod/orchestrator"
-    KCW_MODELS_SECRET       = "kcw/prod/models"
+    KCW_ORCHESTRATOR_SECRET = "/kcw/prod/orchestrator"
+    KCW_MODELS_SECRET       = "/kcw/prod/models"
   }
 }
 

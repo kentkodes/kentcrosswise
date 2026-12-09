@@ -162,11 +162,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_AGENT_MODEL_ARN }}
           aws-region: us-east-1
-      - uses: aws-actions/aws-secretsmanager-get-secrets@v3
+      - uses: ./.github/actions/ssm-json-env
         with:
-          secret-ids: |
-            DEEPSEEK, kcw/agent/deepseek
-          parse-json-secrets: true
+          parameters: |
+            DEEPSEEK, /kcw/agent/deepseek
       - name: Claude (docs)
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -280,11 +279,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_AGENT_DOCS_ARN }}
           aws-region: us-east-1
-      - uses: aws-actions/aws-secretsmanager-get-secrets@v3
+      - uses: ./.github/actions/ssm-json-env
         with:
-          secret-ids: |
-            KCW_APP, kcw/github/docs-app
-          parse-json-secrets: true
+          parameters: |
+            KCW_APP, /kcw/github/docs-app
       - name: Normalize and mask publisher App private key
         run: pnpm exec tsx --tsconfig scripts/tsconfig.json scripts/agent-private-key.ts
       - uses: actions/create-github-app-token@v3

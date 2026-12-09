@@ -21,7 +21,7 @@ data "aws_s3_bucket" "pipeline" {
 module "pipeline_secrets" {
   count  = var.pipelines_deployed ? 1 : 0
   source = "../modules/secrets"
-  names  = ["kcw/prod/pipeline"]
+  names  = ["/kcw/prod/pipeline"]
 }
 
 module "pipelines" {

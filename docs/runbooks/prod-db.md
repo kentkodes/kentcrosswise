@@ -1,8 +1,8 @@
 # Runbook: wire the prod Neon database (owner)
 
-For the owner. Connects the empty Neon project `kentcrosswise` (AWS us-east-1) to prod: one migrator login for `deploy.yml`, one login per runtime, and their connection strings in Secrets Manager (DESIGN §3.4, §6). The Liaison runs the checks in step 5.
+For the owner. Connects the empty Neon project `kentcrosswise` (AWS us-east-1) to prod: one migrator login for `deploy.yml`, one login per runtime, and their connection strings in SSM Parameter Store SecureStrings (DESIGN §3.4, §6, D26). The Liaison runs the checks in step 5.
 
-Commands are PowerShell. **Never paste a password or connection string into chat, a file or a command line.** Passwords are generated on your machine and only ever pasted into the Neon SQL Editor and the Secrets Manager console.
+Commands are PowerShell. **Never paste a password or connection string into chat, a file or a command line.** Passwords are generated on your machine and only ever pasted into the Neon SQL Editor and the Parameter Store console.
 
 ## Names
 
@@ -10,14 +10,14 @@ Migration 0001 creates NOLOGIN **group roles** (`web_rw`, `web_public`, `orch_rw
 
 | Login user | Created in | Member of | Secret, key | Endpoint |
 |---|---|---|---|---|
-| `migrator_app` | Neon console (step 1) | owns the database | `kcw/prod/migrator`, `db_url` | direct |
-| `web_app` | SQL (step 3) | `web_rw` | `kcw/prod/web`, `db_url` | pooled |
-| `web_public_app` | SQL (step 3) | `web_public` | `kcw/prod/web`, `db_url_public` | pooled |
-| `orch_app` | SQL (step 3) | `orch_rw` | `kcw/prod/orchestrator`, `db_url` | pooled |
-| `relay_app` | SQL (step 3) | `relay_rw` (prod was set up with `orch_rw`: switch it in step 3.3) | `kcw/prod/relay`, `db_url` | pooled |
-| `pipeline_app` | SQL (step 3.5) | `pipeline_rw` | `kcw/prod/pipeline`, `db_url` | pooled |
+| `migrator_app` | Neon console (step 1) | owns the database | `/kcw/prod/migrator`, `db_url` | direct |
+| `web_app` | SQL (step 3) | `web_rw` | `/kcw/prod/web`, `db_url` | pooled |
+| `web_public_app` | SQL (step 3) | `web_public` | `/kcw/prod/web`, `db_url_public` | pooled |
+| `orch_app` | SQL (step 3) | `orch_rw` | `/kcw/prod/orchestrator`, `db_url` | pooled |
+| `relay_app` | SQL (step 3) | `relay_rw` (prod was set up with `orch_rw`: switch it in step 3.3) | `/kcw/prod/relay`, `db_url` | pooled |
+| `pipeline_app` | SQL (step 3.5) | `pipeline_rw` | `/kcw/prod/pipeline`, `db_url` | pooled |
 
-`pipeline_app` is created separately in step 3.5; only the `essay-ingest` workflow reads `kcw/prod/pipeline`.
+`pipeline_app` is created separately in step 3.5; only the `essay-ingest` workflow reads `/kcw/prod/pipeline`.
 
 Database: `kentcrosswise` on the project's default branch.
 
@@ -30,7 +30,7 @@ Database: `kentcrosswise` on the project's default branch.
 ## 0. Before you start
 
 - Neon console → project `kentcrosswise` → Settings: note the **Postgres version**. Steps below assume 16 or later (the default for new projects). If it is 15 or lower, stop and tell the Liaison: role grants work differently there.
-- AWS console signed in with your admin identity, region **us-east-1**, Secrets Manager open.
+- AWS console signed in with your admin identity, region **us-east-1**, Systems Manager Parameter Store open.
 
 ## 1. Migrator login and database (Neon console)
 
@@ -45,13 +45,13 @@ Why this is enough, and why both are needed:
 
 This model was rehearsed on PGlite (Postgres 18) with a non-superuser that has only `CREATEROLE` and owns the database: migrations 0001-0003 applied, and the SQL of step 3 and the checks of step 3.4 gave the expected results. Production on Neon has since been wired this way (§7).
 
-## 2. Fill `kcw/prod/migrator` and run the migrations
+## 2. Fill `/kcw/prod/migrator` and run the migrations
 
 1. Neon → project dashboard → **Connect**: database `kentcrosswise`, role `migrator_app`, **Connection pooling off**. Copy the connection string. The host must **not** contain `-pooler`.
-2. Secrets Manager → `kcw/prod/migrator` → **Retrieve secret value** → **Edit** (or **Set secret value** if it has none) → **Key/value**: key `db_url`, value = the string, with `sslmode=require&channel_binding=require` replaced by `sslmode=verify-full` → **Save**.
+2. Parameter Store → `/kcw/prod/migrator` → **Edit** (SecureString, Standard, default key): the value is the JSON object `{"db_url": "<string>"}`, where the string is the URL with `sslmode=require&channel_binding=require` replaced by `sslmode=verify-full` → **Save**.
 3. Tell the Liaison "migrator secret filled". The Liaison merges the PR `kcw/prod-db-strict-migrate` (it removes `--skip-if-unset` from `deploy.yml`), which runs `deploy.yml` on main. The **Migrate prod** step must apply every file in `packages/db/migrations` (`0001_hub_essays` through `0005_relay_role` at the time of writing).
 
-   Do it in this order: once that PR is merged, a missing or wrong `kcw/prod/migrator` fails every deploy at **Migrate prod**.
+   Do it in this order: once that PR is merged, a missing or wrong `/kcw/prod/migrator` fails every deploy at **Migrate prod**.
 4. Neon → **SQL Editor**, branch = default, database **`kentcrosswise`**. Run:
 
    ```sql
@@ -80,10 +80,10 @@ Get the pooled host first: Neon **Connect**, database `kentcrosswise`, **Connect
 $poolHost = (Read-Host "Pooled host (ep-...-pooler...us-east-1.aws.neon.tech)").Trim()
 if ($poolHost -notmatch '^ep-[a-z0-9-]+-pooler\.([a-z0-9-]+\.)?us-east-1\.aws\.neon\.tech$') { throw "Host looks wrong: copy only the text between @ and / from Neon's pooled connection string" }
 $users = [ordered]@{
-  web_app        = @{ role = "web_rw";     secret = "kcw/prod/web";          key = "db_url" }
-  web_public_app = @{ role = "web_public"; secret = "kcw/prod/web";          key = "db_url_public" }
-  orch_app       = @{ role = "orch_rw";    secret = "kcw/prod/orchestrator"; key = "db_url" }
-  relay_app      = @{ role = "relay_rw";   secret = "kcw/prod/relay";        key = "db_url" }  # migration 0005, see 3.3
+  web_app        = @{ role = "web_rw";     secret = "/kcw/prod/web";          key = "db_url" }
+  web_public_app = @{ role = "web_public"; secret = "/kcw/prod/web";          key = "db_url_public" }
+  orch_app       = @{ role = "orch_rw";    secret = "/kcw/prod/orchestrator"; key = "db_url" }
+  relay_app      = @{ role = "relay_rw";   secret = "/kcw/prod/relay";        key = "db_url" }  # migration 0005, see 3.3
 }
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $sql = foreach ($u in $users.Keys) {
@@ -105,9 +105,9 @@ Set-Clipboard -Value " "
 Remove-Variable users, sql, rng, bytes, url
 ```
 
-For each URL: Secrets Manager → the secret → **Retrieve secret value** → **Edit** → **Key/value** → **Add row** with the key (or **Set secret value** if the secret is still empty) → **Save**. `kcw/prod/web` and `kcw/prod/orchestrator` already hold other keys (auth, Google, GitHub App): **add** the rows, do not replace the secret.
+For each URL: Parameter Store → the parameter → **Edit** → add the key to the JSON object (a new SecureString if it does not exist yet) → **Save**. `/kcw/prod/web` and `/kcw/prod/orchestrator` already hold other keys (auth, Google, GitHub App): **add** the rows, do not replace the secret.
 
-If the SQL fails part-way (for example a typo in the database name), nothing was saved to Secrets Manager yet: drop whatever was created (`DROP ROLE IF EXISTS web_app, web_public_app, orch_app, relay_app;`) and run the script again.
+If the SQL fails part-way (for example a typo in the database name), nothing was saved to Parameter Store yet: drop whatever was created (`DROP ROLE IF EXISTS web_app, web_public_app, orch_app, relay_app;`) and run the script again.
 
 ### 3.2 The SQL it produces
 
@@ -207,18 +207,18 @@ GRANT pipeline_rw TO pipeline_app;
 GRANT CONNECT ON DATABASE kentcrosswise TO pipeline_app;
 ```
 
-Put the pooled URL (host with `-pooler`, `sslmode=verify-full`) as key `db_url` in `kcw/prod/pipeline` (Set secret value). Run the 3.4 membership query with `'pipeline_app'` in the list: expect `pipeline_app`→`pipeline_rw`, `inherit_option` and `set_option` both `true`. Then tell the Liaison "pipeline secret filled".
+Put the pooled URL (host with `-pooler`, `sslmode=verify-full`) as key `db_url` in `/kcw/prod/pipeline` (JSON `{"db_url": "<url>"}`). Run the 3.4 membership query with `'pipeline_app'` in the list: expect `pipeline_app`→`pipeline_rw`, `inherit_option` and `set_option` both `true`. Then tell the Liaison "pipeline secret filled".
 
 ## 4. What you end up with
 
 | Secret | Key | Value |
 |---|---|---|
-| `kcw/prod/migrator` | `db_url` | `migrator_app`, direct host |
-| `kcw/prod/web` | `db_url` | `web_app`, pooled host |
-| `kcw/prod/web` | `db_url_public` | `web_public_app`, pooled host |
-| `kcw/prod/orchestrator` | `db_url` | `orch_app`, pooled host |
-| `kcw/prod/relay` | `db_url` | `relay_app`, pooled host |
-| `kcw/prod/pipeline` | `db_url` | `pipeline_app`, pooled host (step 3.5) |
+| `/kcw/prod/migrator` | `db_url` | `migrator_app`, direct host |
+| `/kcw/prod/web` | `db_url` | `web_app`, pooled host |
+| `/kcw/prod/web` | `db_url_public` | `web_public_app`, pooled host |
+| `/kcw/prod/orchestrator` | `db_url` | `orch_app`, pooled host |
+| `/kcw/prod/relay` | `db_url` | `relay_app`, pooled host |
+| `/kcw/prod/pipeline` | `db_url` | `pipeline_app`, pooled host (step 3.5) |
 
 All URLs end in `/kentcrosswise?sslmode=verify-full`.
 
@@ -228,7 +228,7 @@ Prod URL: `terraform -chdir=infra/prod output -raw url`; the configured public d
 
 1. **Migrations:** the `deploy.yml` run after the strict-migrate merge is green and its **Migrate prod** log lists the pending migrations as applied (later runs: nothing pending). After a deploy of the current source, `schema_migrations` lists 0001-0007. Step 2.4 and 3.4 queries match.
 2. **Public feed:** `curl -s <url>/api/public/agent-events` returns `"available":true` (events may be empty).
-   - `"available":false` with "The agent feed is not connected yet." → the web Lambda does not see the key. A warm instance keeps the `kcw/prod/web` value it read before the keys were added; re-run `deploy.yml` (a new build replaces the code, so new instances read the secret) and retry.
+   - `"available":false` with "The agent feed is not connected yet." → the web Lambda does not see the key. A warm instance keeps the `/kcw/prod/web` value it read before the keys were added; re-run `deploy.yml` (a new build replaces the code, so new instances read the secret) and retry.
    - "The agent feed is unavailable right now." → a database error: the web Lambda log has one line with the error class and SQLSTATE (`28P01` wrong password, `42501` missing grant, `3D000` wrong database name).
 3. **Owner pages:** signed in, `/console` and `/inbox` load without "The database is not connected yet." (the console shows the pause switches from `system_flags`).
 4. **Orchestrator:** after its next SQS message, log group `/aws/lambda/kcw-prod-orchestrator` has no `init failed (…)` line (`SecretNotFoundError`, `SecretKeyMissingError`, `CheckpointSchemaMissingError`, or a `pg` error class). `SELECT tablename, tableowner FROM pg_tables WHERE schemaname = 'lg';` then lists the checkpointer tables, owned by `orch_app`.
@@ -245,7 +245,7 @@ Prod URL: `terraform -chdir=infra/prod output -raw url`; the configured public d
 
 ## 6. Rollback
 
-- **Strict migrations are active:** missing or broken kcw/prod/migrator configuration fails deployment. Restore valid configuration or use an explicitly reviewed critical workflow change; deleting the key is not a current skip mechanism.
+- **Strict migrations are active:** missing or broken /kcw/prod/migrator configuration fails deployment. Restore valid configuration or use an explicitly reviewed critical workflow change; deleting the key is not a current skip mechanism.
 - **Cut one runtime off (reversible):** SQL Editor, `ALTER ROLE web_app NOLOGIN;` (back with `LOGIN`). Or delete its secret key: the web app then shows "not connected yet" (after a cold start), the orchestrator returns its messages to the queue (DLQ after the retry limit), the relay answers 500 for deliveries that need the database.
 - **Rotate a password:** generate one as in 3.1, then `ALTER ROLE <user> PASSWORD '<new>';` in the SQL Editor and update its secret key. Old connections keep working until they reconnect.
 - **Stop the office projector (kill switch, reversible):** as `migrator_app`, `REVOKE EXECUTE ON FUNCTION office_drain(integer) FROM orch_rw, web_rw;`. Callers already catch the resulting `42501` and log it, so agents, console and the relay keep working; the triggers keep filling `office_outbox` and the public office stops advancing. Resume with `GRANT EXECUTE ON FUNCTION office_drain(integer) TO orch_rw, web_rw;` (the next drains catch up). The source triggers can only be removed by a reviewed fix-forward migration.

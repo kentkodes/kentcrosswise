@@ -1,5 +1,6 @@
-# Looks up existing Secrets Manager secrets (created empty by infra/bootstrap) and builds a read
-# policy for one consumer. Plans fail early if a secret is missing.
+# Builds the read policy for one consumer from SSM SecureString names. Nothing is looked up: the
+# parameters hold the secret values, and Terraform must never read or store one (no
+# aws_ssm_parameter data source). The owner creates the parameters (docs/runbooks/bootstrap.md).
 
 terraform {
   required_version = ">= 1.11"
@@ -13,30 +14,40 @@ terraform {
 }
 
 variable "names" {
-  description = "Secret names this consumer may read, e.g. [\"kcw/prod/web\"]."
+  description = "SSM SecureString names this consumer may read, e.g. [\"/kcw/prod/web\"]."
   type        = list(string)
+
+  validation {
+    condition     = alltrue([for n in var.names : startswith(n, "/")])
+    error_message = "Every name must start with a slash (an SSM parameter name)."
+  }
 }
 
-data "aws_secretsmanager_secret" "this" {
-  for_each = toset(var.names)
-  name     = each.value
+data "aws_partition" "current" {}
+data "aws_region" "current" {}
+data "aws_caller_identity" "current" {}
+
+locals {
+  prefix = "arn:${data.aws_partition.current.partition}:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter"
+  arns   = { for n in var.names : n => "${local.prefix}/${trimprefix(n, "/")}" }
 }
 
+# SecureStrings use the AWS-managed aws/ssm key, whose key policy allows decryption through SSM.
 data "aws_iam_policy_document" "read" {
   statement {
     sid       = "ReadSecrets"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [for s in data.aws_secretsmanager_secret.this : s.arn]
+    actions   = ["ssm:GetParameter"]
+    resources = values(local.arns)
   }
 }
 
 output "names" {
-  description = "The same names, available only once every lookup succeeded."
-  value       = [for n in var.names : data.aws_secretsmanager_secret.this[n].name]
+  description = "The same names."
+  value       = var.names
 }
 
 output "arns" {
-  value = { for n, s in data.aws_secretsmanager_secret.this : n => s.arn }
+  value = local.arns
 }
 
 output "read_policy_json" {

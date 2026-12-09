@@ -3,7 +3,7 @@
 // `{"scheduled_time": "<aws.scheduler.scheduled-time>"}` (infra/modules/scheduler).
 //
 // Configuration (D9: env holds names, values come from Secrets Manager):
-//   KCW_ORCHESTRATOR_SECRET     kcw/prod/orchestrator: db_url (orch_rw) and the orchestrator App
+//   KCW_ORCHESTRATOR_SECRET     /kcw/prod/orchestrator: db_url (orch_rw) and the orchestrator App
 //                               credentials. The sweeper acts as the orchestrator, so it reads the
 //                               orchestrator's secret rather than a copy of the App key.
 //   KCW_ORCHESTRATOR_QUEUE_URL  orchestrator-in.fifo

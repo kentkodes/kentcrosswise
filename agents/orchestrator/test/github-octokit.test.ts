@@ -529,8 +529,8 @@ describe("getArtifact (trusted run only)", () => {
   });
 });
 
-describe("credentials from kcw/prod/orchestrator", () => {
-  const NAME = "kcw/prod/orchestrator";
+describe("credentials from /kcw/prod/orchestrator", () => {
+  const NAME = "/kcw/prod/orchestrator";
   const values = { db_url: "postgres://u:p@db.invalid/x", github_app_client_id: CLIENT_ID, github_app_installation_id: "42", github_app_private_key: pkcs8 };
 
   it("reads the three App keys through @kcw/secrets", async () => {

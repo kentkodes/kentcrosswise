@@ -14,7 +14,7 @@ export type EnvLike = Readonly<Record<string, string | undefined>>;
 
 /** Env var holding the *name* of the web secret (D9: env vars hold names, never values). */
 export const WEB_SECRET_ENV = "KCW_WEB_SECRET";
-export const DEFAULT_WEB_SECRET = "kcw/prod/web";
+export const DEFAULT_WEB_SECRET = "/kcw/prod/web";
 
 /** Prod: everything comes from the web secret (DESIGN §6 keys). */
 export async function loadProdSettings(env: EnvLike, store: SecretStore): Promise<AuthSettings> {

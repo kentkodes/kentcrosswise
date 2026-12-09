@@ -187,12 +187,12 @@ describe("categorize phase on PGlite as a pipeline_rw member", () => {
     expect(m.name).toBe("deepseek");
     // a secret without the optional key still builds; a missing required key fails
     const noUrl = await modelsFromSecret(async (key) => {
-      if (key === "deepseek_base_url") throw new SecretKeyMissingError("kcw/prod/models", key);
+      if (key === "deepseek_base_url") throw new SecretKeyMissingError("/kcw/prod/models", key);
       return "KEYMATERIAL";
     });
     expect(noUrl.name).toBe("deepseek");
     await expect(modelsFromSecret(async (key) => {
-      throw new SecretKeyMissingError("kcw/prod/models", key);
+      throw new SecretKeyMissingError("/kcw/prod/models", key);
     })).rejects.toBeInstanceOf(SecretKeyMissingError);
   });
 
@@ -212,7 +212,7 @@ describe("categorize phase on PGlite as a pipeline_rw member", () => {
     try {
       const m = await modelsFromSecret(async (key) => {
         const v = key === "deepseek_base_url" ? url : key === "deepseek_model" ? model : "KEYMATERIAL";
-        if (v === MISSING) throw new SecretKeyMissingError("kcw/prod/models", key);
+        if (v === MISSING) throw new SecretKeyMissingError("/kcw/prod/models", key);
         return v as string;
       });
       const out = await m.classify("text", ESSAY_TYPES);

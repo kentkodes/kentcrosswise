@@ -21,8 +21,8 @@ describe("pipeline runtime activation and cleanup", () => {
   function deps(): HandlerDeps {
     return {
       env: {
-        KCW_PIPELINES_ENABLED: "true", KCW_PIPELINES_METADATA_BUCKET: "private-meta",
-        KCW_ESSAY_URLS_QUEUE_URL: "https://sqs.example/essay-urls", KCW_PIPELINE_SECRET: "kcw/prod/pipeline",
+        KCW_ENV: "prod", KCW_PIPELINES_ENABLED: "true", KCW_PIPELINES_METADATA_BUCKET: "private-meta",
+        KCW_ESSAY_URLS_QUEUE_URL: "https://sqs.example/essay-urls", KCW_PIPELINE_SECRET: "/kcw/prod/pipeline",
       },
       secret: vi.fn(async () => "postgres://private-marker"),
       connect: vi.fn(async () => ({ query: fresh.db.query.bind(fresh.db), close: vi.fn(async () => undefined) })),
@@ -64,7 +64,7 @@ describe("pipeline runtime activation and cleanup", () => {
     let roleInDiscovery = "";
     d.discover = vi.fn(async (opts) => { roleInDiscovery = await currentUser(opts.db); return { discovered: 2, emitted: 2, skipped: false, rejected: 0 }; });
     expect(await createPipelineHandler(d)(event)).toEqual({ status: "ok", discovered: 2, emitted: 2, recovered: 1, rejected: 0 });
-    expect(d.secret).toHaveBeenCalledWith("kcw/prod/pipeline", "db_url");
+    expect(d.secret).toHaveBeenCalledWith("/kcw/prod/pipeline", "db_url");
     expect(roleInDiscovery).toBe("pipeline_rw");
     // SET LOCAL ends with each transaction: nothing leaks into the session.
     expect(await currentUser(fresh.db)).not.toBe("pipeline_rw");
@@ -78,7 +78,7 @@ describe("pipeline runtime activation and cleanup", () => {
   });
   it("preview reads the raw SSM value; paused stops before S3, SQS or sources", async () => {
     await fresh.db.query("UPDATE system_flags SET value='true' WHERE key='pipelines_paused'");
-    const d = deps(); d.env.KCW_PIPELINE_SECRET = "/kcw/preview/pr-9/database-url";
+    const d = deps(); d.env.KCW_ENV = "preview"; d.env.KCW_PIPELINE_SECRET = "/kcw/preview/pr-9/database-url";
     expect(await createPipelineHandler(d)(event)).toEqual({ status: "paused" });
     expect(d.secret).toHaveBeenCalledWith("/kcw/preview/pr-9/database-url", undefined);
     expect(d.adapters).not.toHaveBeenCalled();

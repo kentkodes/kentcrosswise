@@ -1,6 +1,6 @@
 // Generates the Web Push VAPID keys and patches them into a secret (keys vapid_public, vapid_private).
 // Prints only a fixed success line, never a key. Refuses to overwrite existing keys unless --rotate.
-// Usage: pnpm exec tsx scripts/vapid-keys.ts --secret kcw/prod/web [--rotate]
+// Usage: pnpm exec tsx scripts/vapid-keys.ts --secret /kcw/prod/web [--rotate]
 import { defaultSecretStore } from "@kcw/secrets";
 import { parseArgs } from "./lib/args";
 import { runMain } from "./lib/main";

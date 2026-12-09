@@ -5,9 +5,9 @@
 // at high effort via AnthropicProvider) and the sanitizer's contact list (read per step by the graph). Warm
 // invocations reuse all of it.
 //
-//   KCW_ORCHESTRATOR_SECRET  kcw/prod/orchestrator: db_url, github_app_client_id,
+//   KCW_ORCHESTRATOR_SECRET  /kcw/prod/orchestrator: db_url, github_app_client_id,
 //                            github_app_installation_id, github_app_private_key
-//   KCW_MODELS_SECRET        kcw/prod/models: anthropic_api_key, langsmith_api_key
+//   KCW_MODELS_SECRET        /kcw/prod/models: anthropic_api_key, langsmith_api_key
 import {
   AnthropicProvider,
   DEFAULT_ORCHESTRATOR_EFFORT,

@@ -41,9 +41,9 @@ describe("fixtures", () => {
 describe("write guard", () => {
   it("lets PGlite through and requires --confirm for anything else", () => {
     expect(() => assertWriteAllowed(parseArgs(["--pglite", ".pglite/x"]), "t")).not.toThrow();
-    expect(() => assertWriteAllowed(parseArgs(["--secret", "kcw/prod/migrator"]), "t")).toThrow(/--confirm/);
+    expect(() => assertWriteAllowed(parseArgs(["--secret", "/kcw/prod/migrator"]), "t")).toThrow(/--confirm/);
     expect(() => assertWriteAllowed(parseArgs([]), "t")).toThrow(/--confirm/); // DATABASE_URL target
-    expect(() => assertWriteAllowed(parseArgs(["--secret", "kcw/prod/migrator", "--confirm"]), "t")).not.toThrow();
+    expect(() => assertWriteAllowed(parseArgs(["--secret", "/kcw/prod/migrator", "--confirm"]), "t")).not.toThrow();
   });
 });
 

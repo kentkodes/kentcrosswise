@@ -22,10 +22,10 @@ locals {
   orchestrator_package_dir = coalesce(var.orchestrator_package_dir, "${path.module}/stub/orchestrator")
   relay_package_dir        = coalesce(var.relay_package_dir, "${path.module}/stub/relay")
 
-  secret_arn_prefix        = "arn:${local.partition}:secretsmanager:${local.region}:${local.account_id}:secret"
-  orchestrator_secret_arns = [for n in var.orchestrator_secret_names : "${local.secret_arn_prefix}:${n}-??????"]
+  ssm_arn_prefix           = "arn:${local.partition}:ssm:${local.region}:${local.account_id}:parameter"
+  orchestrator_secret_arns = [for n in var.orchestrator_secret_names : "${local.ssm_arn_prefix}/${trimprefix(n, "/")}"]
   relay_secret_arns = [
-    for n in [var.relay_webhook_secret_name, var.relay_db_secret_name] : "${local.secret_arn_prefix}:${n}-??????"
+    for n in [var.relay_webhook_secret_name, var.relay_db_secret_name] : "${local.ssm_arn_prefix}/${trimprefix(n, "/")}"
   ]
 }
 

@@ -501,7 +501,7 @@ export function createOctokitGitHubClient(creds: AppCredentials, opts: OctokitCl
   return new OctokitGitHubClient(createAppOctokit(creds, opts), opts);
 }
 
-/** Keys of the orchestrator's secret `kcw/prod/orchestrator` (DESIGN §6). */
+/** Keys of the orchestrator's secret `/kcw/prod/orchestrator` (DESIGN §6). */
 export const APP_SECRET_KEYS = {
   appId: "github_app_client_id",
   installationId: "github_app_installation_id",

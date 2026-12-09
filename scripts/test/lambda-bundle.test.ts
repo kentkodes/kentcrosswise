@@ -43,7 +43,7 @@ describe("Lambda targets match the infrastructure", () => {
   });
 });
 
-// ---------- fake AWS (Secrets Manager + SQS, JSON protocol) ----------
+// ---------- fake AWS (SSM Parameter Store, Secrets Manager + SQS, JSON protocol) ----------
 
 interface FakeAws {
   url: string;
@@ -71,6 +71,15 @@ async function startFakeAws(): Promise<FakeAws> {
           reply(res, 400, { __type: "ResourceNotFoundException", message: "no value for AWSCURRENT" });
         } else {
           reply(res, 200, { Name: input.SecretId, SecretString: value });
+        }
+        return;
+      }
+      if (target === "AmazonSSM.GetParameter") {
+        const value = input.WithDecryption === (true as unknown) ? secrets.get(input.Name!) : undefined;
+        if (value === undefined) {
+          reply(res, 400, { __type: "ParameterNotFound", message: "no parameter" });
+        } else {
+          reply(res, 200, { Parameter: { Name: input.Name, Type: "SecureString", Value: value } });
         }
         return;
       }
@@ -227,30 +236,31 @@ describe("built Lambda bundles", () => {
   describe("relay", () => {
     const env = () => ({
       AWS_ENDPOINT_URL_SECRETS_MANAGER: aws.url,
+      AWS_ENDPOINT_URL_SSM: aws.url,
       AWS_ENDPOINT_URL_SQS: aws.url,
-      KCW_WEBHOOK_SECRET_NAME: "kcw/github/webhook-secret",
-      KCW_RELAY_DB_SECRET_NAME: "kcw/prod/relay",
+      KCW_WEBHOOK_SECRET_NAME: "/kcw/github/webhook-secret",
+      KCW_RELAY_DB_SECRET_NAME: "/kcw/prod/relay",
       KCW_ORCHESTRATOR_QUEUE_URL: `${aws.url}/000000000000/kcw-test-orchestrator-in.fifo`,
       KCW_RELAY_ALLOWED_SENDER_IDS: String(SENDER_ID),
     });
 
     it("forwards a signed delivery (Secrets Manager, Postgres and SQS through the bundled clients)", async () => {
-      setSecrets({ "kcw/github/webhook-secret": { secret: WEBHOOK_SECRET }, "kcw/prod/relay": { db_url: relayDb.url } });
+      setSecrets({ "/kcw/github/webhook-secret": { secret: WEBHOOK_SECRET }, "/kcw/prod/relay": { db_url: relayDb.url } });
       const r = await invoke(out, file("relay"), env(), signedPush("bundle-ok-1"));
       expect(r.result).toMatchObject({ statusCode: 200, body: '{"result":"forwarded"}' });
       expect(aws.sent.at(-1)).toMatchObject({ MessageGroupId: "task-42", MessageDeduplicationId: "bundle-ok-1" });
     }, 60_000);
 
     it("an unsigned request is still a 401 first", async () => {
-      setSecrets({ "kcw/github/webhook-secret": { secret: WEBHOOK_SECRET } });
+      setSecrets({ "/kcw/github/webhook-secret": { secret: WEBHOOK_SECRET } });
       const r = await invoke(out, file("relay"), env(), signedPush("bundle-401", "wrong"));
       expect(r.result).toMatchObject({ statusCode: 401 });
     }, 60_000);
 
     it.each<[string, Record<string, unknown>, string]>([
       ["webhook secret has no value", {}, "relay: error (config) SecretNotFoundError"],
-      ["webhook secret has no key", { "kcw/github/webhook-secret": {} }, "relay: error (config) SecretKeyMissingError"],
-      ["webhook secret is empty", { "kcw/github/webhook-secret": { secret: "" } }, "relay: error (config) the webhook secret is empty"],
+      ["webhook secret has no key", { "/kcw/github/webhook-secret": {} }, "relay: error (config) SecretKeyMissingError"],
+      ["webhook secret is empty", { "/kcw/github/webhook-secret": { secret: "" } }, "relay: error (config) the webhook secret is empty"],
     ])("%s: 500 config", async (_label, secrets, line) => {
       setSecrets(secrets);
       const r = await invoke(out, file("relay"), env(), signedPush("bundle-cfg"));
@@ -264,8 +274,8 @@ describe("built Lambda bundles", () => {
       ["db_url is empty", { db_url: "" }, "ConfigError"],
     ])("%s: 500 db, nothing enqueued, no value logged", async (_label, relaySecret, errName) => {
       setSecrets({
-        "kcw/github/webhook-secret": { secret: WEBHOOK_SECRET },
-        ...(relaySecret === undefined ? {} : { "kcw/prod/relay": relaySecret }),
+        "/kcw/github/webhook-secret": { secret: WEBHOOK_SECRET },
+        ...(relaySecret === undefined ? {} : { "/kcw/prod/relay": relaySecret }),
       });
       const before = aws.sent.length;
       const r = await invoke(out, file("relay"), env(), signedPush("bundle-db-1"));
@@ -280,8 +290,9 @@ describe("built Lambda bundles", () => {
   describe("orchestrator", () => {
     const env = () => ({
       AWS_ENDPOINT_URL_SECRETS_MANAGER: aws.url,
-      KCW_ORCHESTRATOR_SECRET: "kcw/prod/orchestrator",
-      KCW_MODELS_SECRET: "kcw/prod/models",
+      AWS_ENDPOINT_URL_SSM: aws.url,
+      KCW_ORCHESTRATOR_SECRET: "/kcw/prod/orchestrator",
+      KCW_MODELS_SECRET: "/kcw/prod/models",
       LANGSMITH_TRACING: "true",
       LANGCHAIN_CALLBACKS_BACKGROUND: "false",
     });
@@ -345,7 +356,7 @@ describe("built Lambda bundles", () => {
             JSON.stringify({ base: "1".repeat(40), brief: "## Layout\n\napps/web/  the web app", prerequisites: [] }),
           ],
         );
-        setSecrets({ "kcw/prod/orchestrator": appSecret(), "kcw/prod/models": { anthropic_api_key: "sk-synthetic" } });
+        setSecrets({ "/kcw/prod/orchestrator": appSecret(), "/kcw/prod/models": { anthropic_api_key: "sk-synthetic" } });
         const r = await invoke(
           out,
           file("orchestrator"),
@@ -377,8 +388,8 @@ describe("built Lambda bundles", () => {
       ["the Anthropic key is missing", "with-db", "SecretKeyMissingError"],
     ])("%s: the batch goes back to the queue, no value logged", async (_label, orchSecret, errName) => {
       setSecrets({
-        "kcw/prod/models": { langsmith_api_key: "" },
-        ...(orchSecret === undefined ? {} : { "kcw/prod/orchestrator": orchSecret === "with-db" ? { db_url: DB_MARKER } : orchSecret }),
+        "/kcw/prod/models": { langsmith_api_key: "" },
+        ...(orchSecret === undefined ? {} : { "/kcw/prod/orchestrator": orchSecret === "with-db" ? { db_url: DB_MARKER } : orchSecret }),
       });
       const r = await invoke(out, file("orchestrator"), env(), {
         Records: [sqsRecord("e1", { type: "task.created", task_id: 32 }, 32), sqsRecord("e2", { type: "task.created", task_id: 33 }, 33)],
@@ -395,8 +406,9 @@ describe("built Lambda bundles", () => {
   describe("sweeper", () => {
     const env = () => ({
       AWS_ENDPOINT_URL_SECRETS_MANAGER: aws.url,
+      AWS_ENDPOINT_URL_SSM: aws.url,
       AWS_ENDPOINT_URL_SQS: aws.url,
-      KCW_ORCHESTRATOR_SECRET: "kcw/prod/orchestrator",
+      KCW_ORCHESTRATOR_SECRET: "/kcw/prod/orchestrator",
       KCW_ORCHESTRATOR_QUEUE_URL: `${aws.url}/000000000000/kcw-test-orchestrator-in.fifo`,
     });
 
@@ -413,7 +425,7 @@ describe("built Lambda bundles", () => {
         "INSERT INTO tasks (source, owner_text, status, waiting_on) VALUES ('console', 'synthetic', 'waiting', 'ci') RETURNING id",
       )).rows;
       const id = Number(row!.id);
-      setSecrets({ "kcw/prod/orchestrator": { db_url: orchDb.url } });
+      setSecrets({ "/kcw/prod/orchestrator": { db_url: orchDb.url } });
       const before = aws.sent.length;
       const at = scheduledTime();
       const r = await invoke(out, file("sweeper"), env(), { scheduled_time: at });
@@ -433,7 +445,7 @@ describe("built Lambda bundles", () => {
     }, 60_000);
 
     it("no database URL: fails before sending, no value logged", async () => {
-      setSecrets({ "kcw/prod/orchestrator": { github_app_client_id: DB_MARKER } });
+      setSecrets({ "/kcw/prod/orchestrator": { github_app_client_id: DB_MARKER } });
       const before = aws.sent.length;
       const r = await invoke(out, file("sweeper"), env(), { scheduled_time: scheduledTime() });
       expect(r.result).toEqual({ thrown: "SweepFailedError" });

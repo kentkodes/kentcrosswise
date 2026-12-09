@@ -32,7 +32,7 @@ describe("configFromEnv", () => {
   it("reads names, queue URL and sender ids", () => {
     const c = configFromEnv(ENVS);
     expect(c).toMatchObject({
-      webhookSecretName: "kcw/github/webhook-secret",
+      webhookSecretName: "/kcw/github/webhook-secret",
       dbSecretName: "kcw/test/relay",
       queueUrl: QUEUE,
       region: "us-east-1",
@@ -67,7 +67,7 @@ describe("Lambda handler (Function URL v2) with fake secrets, fake SQS and PGlit
   function make({ secrets: initial, ...over }: Omit<Partial<HandlerOptions>, "secrets"> & { secrets?: Record<string, unknown> } = {}) {
     const { store, aws } = createFakeSecrets(
       (initial ?? {
-        "kcw/github/webhook-secret": { secret: SECRET },
+        "/kcw/github/webhook-secret": { secret: SECRET },
         "kcw/test/relay": { db_url: "postgres://synthetic.invalid/db" },
       }) as Record<string, Record<string, string>>,
     );
@@ -119,7 +119,7 @@ describe("Lambda handler (Function URL v2) with fake secrets, fake SQS and PGlit
     const t = make();
     await t.handler(urlEvent("push", fixture("push"), { delivery: "cache-1" }));
     await t.handler(urlEvent("push", fixture("push"), { delivery: "cache-2" }));
-    expect(t.aws.calls.filter((c) => c.name === "kcw/github/webhook-secret")).toHaveLength(1);
+    expect(t.aws.calls.filter((c) => c.name === "/kcw/github/webhook-secret")).toHaveLength(1);
   });
 
   it("does not open the database for ignored deliveries", async () => {
@@ -162,7 +162,7 @@ describe("Lambda handler (Function URL v2) with fake secrets, fake SQS and PGlit
   });
 
   it("a missing db_url is a 500 (db) and nothing is sent", async () => {
-    const t = make({ secrets: { "kcw/github/webhook-secret": { secret: SECRET }, "kcw/test/relay": { other: "x" } } });
+    const t = make({ secrets: { "/kcw/github/webhook-secret": { secret: SECRET }, "kcw/test/relay": { other: "x" } } });
     const r = await t.handler(urlEvent("push", fixture("push"), { delivery: "nodb-1" }));
     expect(r.statusCode).toBe(500);
     expect(JSON.parse(r.body)).toEqual({ result: "error", reason: "db" });
@@ -170,7 +170,7 @@ describe("Lambda handler (Function URL v2) with fake secrets, fake SQS and PGlit
   });
 
   it("an empty db_url is a 500 (db) without connecting, and is re-read once filled", async () => {
-    const t = make({ secrets: { "kcw/github/webhook-secret": { secret: SECRET }, "kcw/test/relay": { db_url: " " } } });
+    const t = make({ secrets: { "/kcw/github/webhook-secret": { secret: SECRET }, "kcw/test/relay": { db_url: " " } } });
     const before = opened.length;
     const e = urlEvent("push", fixture("push"), { delivery: "emptydb-1" });
     const r = await t.handler(e);

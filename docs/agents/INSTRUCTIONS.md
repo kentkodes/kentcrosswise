@@ -66,7 +66,7 @@ PGlite DB tests take ~2 s per fresh database; reuse one per `describe` where pos
 |---|---|---|---|
 | `ci.yml` | every PR | `checks` (lint, typecheck, test, Next build, terraform fmt, repo-settings check non-blocking); same-repo PRs also `candidate-build` and `candidate-prod-build` (credential-free, AR1 slices 2 and 3); `ci/required` aggregates them and is the required check | none: no `pull_request` job can assume an AWS role (the prod plan runs only in `preview-trusted.yml`) |
 | `preview-trusted.yml` | `workflow_run` of `ci` (AR1 slice 2; definition from `main`) | `verify` (artifact and PR checks, no credentials), `provision` (restore dump, extract build as data, apply `infra/preview` for the PR number), `prod-plan` (AR1 slice 3: main's `infra/prod` planned with the verified prod build as data; writes the merge-rules input), `e2e` (candidate tests, environment `preview-e2e`, no AWS), `teardown`, `result` (status `kcw/trusted-preview`, informational; merges verify the run itself) | `kcw-gh-ci` through environment `preview-gc` (provision, teardown); `kcw-gh-plan` through environment `prod-plan` (prod-plan) |
-| `deploy.yml` | push to `main` (environment `prod`) | prod `build-web` and `build-lambdas` (before anything credentialed), strict prod migrate using `kcw/prod/migrator` (missing or invalid configuration fails deployment), `terraform apply infra/prod` (uploads the builds), CloudFront invalidation of `/*`, build-id smoke check | `kcw-gh-deploy` |
+| `deploy.yml` | push to `main` (environment `prod`) | prod `build-web` and `build-lambdas` (before anything credentialed), strict prod migrate using `/kcw/prod/migrator` (missing or invalid configuration fails deployment), `terraform apply infra/prod` (uploads the builds), CloudFront invalidation of `/*`, build-id smoke check | `kcw-gh-deploy` |
 | `preview-gc.yml` | `pull_request_target` closed (default-branch definition and checkout, same-repo PRs); nightly; manual (`dry_run`, default true) | removes preview leftovers of closed PRs or older than 24 h, then `check-preview-clean` | `kcw-gh-ci` (both jobs run in environment `preview-gc`) |
 | `essay-ingest.yml` | manual, `main` only (environment `essay-ingest`) | rsync Gutenberg books, extract, validate, store text in the private bucket; optional `reextract`, `categorize` and `hooks` (paid model calls, DeepSeek); `acceptance` runs only the read-only MVP report (no book ids) | `kcw-gh-essay-ingest` |
 | `agent-{developer,qa,scraper,docs}.yml` | orchestrator dispatch; inert while `KCW_AGENT_WORKFLOWS_ENABLED` is not `true` | prepare, model work, publish and report jobs (see "Isolated cloud workflow boundary" below) | `kcw-gh-agent-model`, `kcw-gh-agent-{role}` |
@@ -89,14 +89,14 @@ Every change to `main` is a squash-merged PR with `ci/required` green.
 apps/web/            Next.js 16 App Router app. src/app/(public) = visitor pages, src/app/(owner) = owner pages
                      The (owner) layout redirects to /api/auth/signin unless the session is the allowlisted owner.
 apps/web/src/auth/   Auth.js v5 (next-auth beta): Google (prod, scopes openid email profile) + allowlist from
-                     kcw/prod/web owner_email; preview builds (KCW_ENV=preview at build time) get a credentials
-                     provider keyed by kcw/ci/e2e-login e2e_login instead (preview-login.ts, never in a prod bundle).
+                     /kcw/prod/web owner_email; preview builds (KCW_ENV=preview at build time) get a credentials
+                     provider keyed by /kcw/ci/e2e-login e2e_login instead (preview-login.ts, never in a prod bundle).
 apps/web/src/server/ server-only code; origin-wrapper.ts = the x-kcw-origin guard (D25)
 apps/web/e2e/        Playwright tests (public pages, owner redirect, preview login)
 packages/core/       shared types; src/models = model providers (Anthropic, DeepSeek, Fake, withFallback);
                      src/merge-input = the merge-rules CI artifact contract (name, shape, parser)
 packages/db/         migrations/*.sql, runner, synthetic seed (seeds/)
-packages/secrets/    getSecret/putSecret (Secrets Manager; names starting with "/" are SSM SecureString)
+packages/secrets/    getSecret/putSecret (names starting with "/" are SSM SecureString, all `/kcw/...` secrets; others Secrets Manager)
 packages/demo-data/  deterministic simulated data for public pages
 packages/essays/     essays pipeline: discovery, crawl, fetch, extract (gutenberg-txt), match, validate, registry, db
 packages/xray/       X-ray registry (stub)
@@ -106,29 +106,29 @@ agents/orchestrator/ SQS handler -> LangGraph graph, Postgres checkpointer in sc
                      Lambda entry src/lambda.ts. Tests run node-postgres against PGlite served over the
                      wire protocol (test/pg-socket.ts), connected as orch_rw. src/github
                      (`@kcw/orchestrator/github`) = GitHubClient interface, Octokit impl as the
-                     orchestrator App (keys from kcw/prod/orchestrator; token scoped to this repo and
+                     orchestrator App (keys from /kcw/prod/orchestrator; token scoped to this repo and
                      TOKEN_PERMISSIONS), FakeGitHubClient for graph tests. src/graph
                      (`@kcw/orchestrator/graph`) = the task graph (PR loop of DESIGN §4.2-§4.3:
                      machine.ts state machine, store.ts DB as orch_rw, messages.ts queue parsing).
 scripts/             repo scripts (Node/TS via tsx), lib/ (logic), test/ (Vitest), repo-settings/ (expected ruleset)
 infra/bootstrap/     owner-applied once: state bucket, GitHub OIDC roles, empty secrets, certificate
 infra/prod/          prod composition (web + orchestrator); infra/preview/ = one per-PR web stack (D21)
-infra/modules/       web (OpenNext v4, see contract below), secrets (lookups + read policy),
+infra/modules/       web (OpenNext v4, see contract below), secrets (read policy from names),
                      orchestrator (SQS FIFO orchestrator-in + DLQ, orchestrator Lambda on the queue,
                      webhook relay Lambda + public Function URL; code = a directory with index.mjs
                      exporting handler, passed as orchestrator_package_dir / relay_package_dir;
                      infra/prod passes the pnpm build-lambdas output; null = the stubs in stub/)
 .github/workflows/   ci.yml, preview-trusted.yml, deploy.yml, preview-gc.yml, essay-ingest.yml (manual Gutenberg ingest, role kcw-gh-essay-ingest)
-.github/actions/     setup (Node, pnpm, install, Terraform), neon-preview (Neon branch with the key from
-                     Secrets Manager), preview-gc (find and remove preview leftovers)
+.github/actions/     setup (Node, pnpm, install, Terraform), ssm-json-env (SSM JSON parameters to masked env vars), neon-preview (Neon branch with the key from
+                     SSM Parameter Store), preview-gc (find and remove preview leftovers)
 docs/                specs, design, research, agent playbooks, runbooks (owner)
 ```
 
 ## Rules
 
 1. **No private data in the repo, fixtures, logs or public endpoints.** Seeds and fixtures are synthetic (`@kcw/demo-data`); essay fixtures are public domain only. Use reserved domains (`example.com`, `.invalid`) if an email-shaped string is ever needed. The repo, issues, PRs and CI logs are public.
-2. **No secrets anywhere in the repo or in output.** Read them at runtime with `@kcw/secrets` (`getSecret(name, key)`); environment variables hold secret *names* only (D9). Never print a secret value, a database URL, or an error message that might contain one (`scripts/lib/main.ts` prints messages only, no stack or objects). In workflows, secrets come from Secrets Manager through OIDC (`aws-actions/aws-secretsmanager-get-secrets`, masked) and outputs that hold credentials are masked explicitly.
-3. **Secrets Manager vs SSM:** fixed secrets are in Secrets Manager (`kcw/...`, one JSON secret per reader, DESIGN §6). The only SSM SecureStrings are per-preview: `/kcw/preview/pr-<n>/database-url` and `/kcw/preview/pr-<n>/origin-verify`, created and deleted by `infra/preview`.
+2. **No secrets anywhere in the repo or in output.** Read them at runtime with `@kcw/secrets` (`getSecret(name, key)`); environment variables hold secret *names* only (D9). Never print a secret value, a database URL, or an error message that might contain one (`scripts/lib/main.ts` prints messages only, no stack or objects). In workflows, secrets come from SSM Parameter Store through OIDC (`.github/actions/ssm-json-env`, every value line masked) and outputs that hold credentials are masked explicitly.
+3. **Where secrets live (D26):** fixed secrets are SSM SecureStrings (`/kcw/...`, one JSON parameter per reader, DESIGN §6); Terraform builds ARNs from names and never reads a value (except `/kcw/prod/origin-verify`, D25). Per-preview values are `/kcw/preview/pr-<n>/database-url` and `/kcw/preview/pr-<n>/origin-verify`, created and deleted by `infra/preview`. The Secrets Manager containers in `infra/bootstrap/secrets.tf` are unused and go in phase 2.
 4. **Origin guard (D25):** the server Lambda answers 403 unless the request carries the `x-kcw-origin` header CloudFront adds. Do not remove `apps/web/src/server/origin-wrapper.ts` or the `kcw-origin-guard` wrapper in `open-next.config.ts`.
 5. **The preview login exists only in preview builds** (`KCW_ENV=preview` at build time, dead-code-eliminated otherwise). Prod builds are checked (`build-web`, `check-prod-bundle`); Terraform refuses a build made for the other environment.
 6. **Public pages import only `@kcw/demo-data` and `@kcw/xray`** from the workspace. ESLint enforces this for `apps/web/src/app/(public)/**` (`no-restricted-imports`); private server code goes in `apps/web/src/server/`.

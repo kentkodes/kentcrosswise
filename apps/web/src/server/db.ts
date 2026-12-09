@@ -5,7 +5,7 @@
 // with that role's grants even when the login user could do more (previews use one Neon URL).
 //
 // Where the URL comes from (D9: env vars hold names, never values):
-//   prod     secret KCW_WEB_SECRET (kcw/prod/web), key db_url (web_rw) or db_url_public (web_public)
+//   prod     secret KCW_WEB_SECRET (/kcw/prod/web), key db_url (web_rw) or db_url_public (web_public)
 //   preview  SSM SecureString named by KCW_DATABASE_URL_PARAM (D21), the same URL for both roles
 //   local    preview builds only: KCW_LOCAL_DATABASE_URL (Playwright's local PGlite, e2e/local-db.ts)
 // A missing secret, key or value means "not configured" (prod has no DB yet): callers get
@@ -28,7 +28,7 @@ export interface Queryable {
 }
 
 export const WEB_SECRET_ENV = "KCW_WEB_SECRET";
-export const DEFAULT_WEB_SECRET = "kcw/prod/web";
+export const DEFAULT_WEB_SECRET = "/kcw/prod/web";
 export const DATABASE_URL_PARAM_ENV = "KCW_DATABASE_URL_PARAM";
 export const LOCAL_DATABASE_URL_ENV = "KCW_LOCAL_DATABASE_URL";
 

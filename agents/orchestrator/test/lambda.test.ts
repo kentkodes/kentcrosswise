@@ -17,8 +17,8 @@ import { FakeGitHubClient } from "../src/github";
 import { PLANNER_SYSTEM } from "../src/nodes";
 import { servePglite, type PgSocketServer } from "./pg-socket";
 
-const ORCH = "kcw/prod/orchestrator";
-const MODELS = "kcw/prod/models";
+const ORCH = "/kcw/prod/orchestrator";
+const MODELS = "/kcw/prod/models";
 const HEAD = "a".repeat(40);
 
 const msg = (id: string, body: unknown, taskId: number): SqsRecord => ({

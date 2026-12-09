@@ -37,7 +37,7 @@ export interface RehearsalReport {
 /**
  * How the rehearsal decides it is not looking at production: it needs the explicit `--isolated` flag
  * (the operator states the URL points at a restored branch), and it refuses any `--secret` whose name is
- * a production secret (a path segment `prod`, e.g. `kcw/prod/migrator`). `--pglite` is always local, so it
+ * a production secret (a path segment `prod`, e.g. `/kcw/prod/migrator`). `--pglite` is always local, so it
  * needs neither. A bare `DATABASE_URL` cannot be inspected for its host, so for it the flag is the only guard.
  */
 export function assertIsolatedTarget(args: ParsedArgs): void {

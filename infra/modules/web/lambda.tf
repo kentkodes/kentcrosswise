@@ -12,14 +12,6 @@ data "aws_iam_policy_document" "lambda_assume" {
 
 # ---------- server ----------
 
-locals {
-  # Written secrets (OAuth tokens the web app rewrites) are also readable.
-  writable_secret_arns = [
-    for n in var.writable_secret_names : "arn:${local.partition}:secretsmanager:${local.region}:${local.account_id}:secret:${n}-??????"
-  ]
-  server_read_secret_arns = distinct(concat(local.secret_arns, local.writable_secret_arns))
-}
-
 data "archive_file" "server" {
   type             = "zip"
   output_file_mode = "0644"
@@ -88,32 +80,24 @@ data "aws_iam_policy_document" "server" {
     }
   }
 
-  dynamic "statement" {
-    for_each = length(local.server_read_secret_arns) > 0 ? [1] : []
-    content {
-      sid       = "ReadSecrets"
-      actions   = ["secretsmanager:GetSecretValue"]
-      resources = local.server_read_secret_arns
-    }
-  }
-
-  # The web app rewrites the Google refresh token (at consent and on disconnect): exactly the listed secrets.
-  dynamic "statement" {
-    for_each = length(local.writable_secret_arns) > 0 ? [1] : []
-    content {
-      sid       = "WriteSecrets"
-      actions   = ["secretsmanager:PutSecretValue"]
-      resources = local.writable_secret_arns
-    }
-  }
-
   # SecureStrings use the AWS-managed aws/ssm key, whose key policy allows decryption through SSM.
+  # Written parameters (OAuth tokens the web app rewrites) are also readable.
   dynamic "statement" {
     for_each = length(local.ssm_parameter_arns) > 0 ? [1] : []
     content {
       sid       = "ReadParameters"
       actions   = ["ssm:GetParameter"]
       resources = local.ssm_parameter_arns
+    }
+  }
+
+  # The web app rewrites the Google refresh token (at consent and on disconnect): exactly the listed parameters.
+  dynamic "statement" {
+    for_each = length(local.writable_ssm_arns) > 0 ? [1] : []
+    content {
+      sid       = "WriteParameters"
+      actions   = ["ssm:PutParameter"]
+      resources = local.writable_ssm_arns
     }
   }
 }

@@ -17,7 +17,7 @@ import {
 } from "./types";
 
 export interface DeepseekProviderOptions {
-  /** The key, or a function that fetches it (e.g. from @kcw/secrets `kcw/prod/models`). */
+  /** The key, or a function that fetches it (e.g. from @kcw/secrets `/kcw/prod/models`). */
   apiKey: string | (() => Promise<string>);
   /** OpenAI-compatible gateway root (the `/chat/completions` path is appended). Defaults to DEFAULT_DEEPSEEK_BASE_URL. */
   baseUrl?: string;

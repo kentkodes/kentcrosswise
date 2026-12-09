@@ -1,0 +1,23 @@
+name: SSM JSON env
+description: >-
+  Reads SSM Parameter Store SecureStrings that hold JSON objects (with decryption) and exports each key as the
+  environment variable ALIAS_KEY (key uppercased) for the following steps, like
+  aws-actions/aws-secretsmanager-get-secrets with parse-json-secrets. Every value is masked, every line of
+  multi-line values separately, before it is exported; values are never printed. Requires actions/checkout
+  first and AWS credentials in the job (aws-actions/configure-aws-credentials). Needs the AWS CLI (on the
+  GitHub-hosted Ubuntu runners).
+
+inputs:
+  parameters:
+    description: 'One "ALIAS, /kcw/name" pair per line, e.g. "KCW_APP, /kcw/github/developer-app".'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Export parameters
+      shell: bash
+      env:
+        SSM_PARAMETERS: ${{ inputs.parameters }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: node "$ACTION_PATH/ssm-json-env.mjs"

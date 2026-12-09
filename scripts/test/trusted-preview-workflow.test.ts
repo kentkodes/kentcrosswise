@@ -117,10 +117,10 @@ describe("preview-trusted.yml", () => {
     expect(j.e2e).toContain("persist-credentials: false");
   });
 
-  it("provision and teardown use main only: preview-gc environment, kcw/ci only, no candidate scripts", () => {
+  it("provision and teardown use main only: preview-gc environment, /kcw/ci only, no candidate scripts", () => {
     for (const name of ["provision", "teardown"] as const) {
       expect(j[name]).toContain("environment: preview-gc");
-      expect(j[name]).toMatch(/secret-ids: \|\n\s+KCW_CI, kcw\/ci\n/);
+      expect(j[name]).toMatch(/uses: \.\/\.github\/actions\/ssm-json-env\n\s+with:\n\s+parameters: \|\n\s+KCW_CI, \/kcw\/ci\n/);
       expect(j[name]).not.toContain("e2e-login");
       expect(j[name]).not.toMatch(/ref: /);
       expect(j[name]).not.toMatch(/E2E_LOGIN/);

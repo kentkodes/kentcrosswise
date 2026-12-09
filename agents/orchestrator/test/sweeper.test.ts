@@ -611,7 +611,7 @@ describe("OctokitSweeperGitHub", () => {
 // ---------------------------------------------------------------- handler
 
 describe("createSweeperHandler", () => {
-  const env = { KCW_ORCHESTRATOR_SECRET: "kcw/prod/orchestrator", KCW_ORCHESTRATOR_QUEUE_URL: "https://sqs.invalid/1/q.fifo" };
+  const env = { KCW_ORCHESTRATOR_SECRET: "/kcw/prod/orchestrator", KCW_ORCHESTRATOR_QUEUE_URL: "https://sqs.invalid/1/q.fifo" };
 
   function fakeDb(rows: { id: number }[]) {
     let ended = false;
@@ -631,7 +631,7 @@ describe("createSweeperHandler", () => {
   }
 
   it("reads db_url from the orchestrator secret, sends with the queue URL, closes the connection", async () => {
-    const { store: secrets } = createFakeSecrets({ "kcw/prod/orchestrator": { db_url: "postgres://synthetic" } });
+    const { store: secrets } = createFakeSecrets({ "/kcw/prod/orchestrator": { db_url: "postgres://synthetic" } });
     const { db, ended } = fakeDb([{ id: 4 }]);
     const sent: SendMessageInput[] = [];
     const urls: string[] = [];
@@ -662,7 +662,7 @@ describe("createSweeperHandler", () => {
   });
 
   it("fails the invocation (SweepFailedError) when a part failed, after running the others", async () => {
-    const { store: secrets } = createFakeSecrets({ "kcw/prod/orchestrator": { db_url: "postgres://synthetic" } });
+    const { store: secrets } = createFakeSecrets({ "/kcw/prod/orchestrator": { db_url: "postgres://synthetic" } });
     const { db, ended } = fakeDb([{ id: 4 }]);
     const sent: SendMessageInput[] = [];
     const handler = createSweeperHandler({
@@ -681,7 +681,7 @@ describe("createSweeperHandler", () => {
 
   it("an empty or missing db_url fails without logging a value", async () => {
     const logs: string[] = [];
-    const { store: secrets } = createFakeSecrets({ "kcw/prod/orchestrator": { db_url: " " } });
+    const { store: secrets } = createFakeSecrets({ "/kcw/prod/orchestrator": { db_url: " " } });
     const handler = createSweeperHandler({ env, secrets, sendMessage: async () => undefined, log: (l) => logs.push(l) });
     await expect(handler({})).rejects.toBeInstanceOf(SweepFailedError);
     expect(logs).toEqual(["sweeper: database unavailable (SweeperConfigError) SweeperConfigError: db_url is empty"]);

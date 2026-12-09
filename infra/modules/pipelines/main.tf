@@ -23,13 +23,9 @@ locals {
   # (scripts/lib/pipelines/metadata.ts).
   metadata_prefix = "pipelines/meta"
 
-  # Previews read a raw SSM SecureString (names start with "/"); production reads the db_url key of
-  # a Secrets Manager JSON secret (scripts/lib/pipelines/handler.ts).
-  credential_is_ssm = startswith(var.credential_name, "/")
-  credential_arn = (local.credential_is_ssm
-    ? "arn:${var.partition}:ssm:${var.region}:${var.account_id}:parameter/${trimprefix(var.credential_name, "/")}"
-    : "arn:${var.partition}:secretsmanager:${var.region}:${var.account_id}:secret:${var.credential_name}-??????"
-  )
+  # Both are SSM SecureStrings: previews hold the raw URL, production a JSON object read by its db_url key
+  # (scripts/lib/pipelines/handler.ts, by KCW_ENV).
+  credential_arn = "arn:${var.partition}:ssm:${var.region}:${var.account_id}:parameter/${trimprefix(var.credential_name, "/")}"
 }
 
 resource "aws_sqs_queue" "dead_letters" {
@@ -115,22 +111,10 @@ data "aws_iam_policy_document" "watcher" {
   }
 
   # SecureStrings use the AWS-managed aws/ssm key, whose key policy allows decryption through SSM.
-  dynamic "statement" {
-    for_each = local.credential_is_ssm ? [1] : []
-    content {
-      sid       = "ReadDatabaseParameter"
-      actions   = ["ssm:GetParameter"]
-      resources = [local.credential_arn]
-    }
-  }
-
-  dynamic "statement" {
-    for_each = local.credential_is_ssm ? [] : [1]
-    content {
-      sid       = "ReadPipelineSecret"
-      actions   = ["secretsmanager:GetSecretValue"]
-      resources = [local.credential_arn]
-    }
+  statement {
+    sid       = "ReadDatabaseParameter"
+    actions   = ["ssm:GetParameter"]
+    resources = [local.credential_arn]
   }
 }
 

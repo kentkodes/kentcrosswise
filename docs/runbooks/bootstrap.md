@@ -4,7 +4,7 @@ For the owner. Covers the live steps of P1-10, P1-11, P1-12 and P1-13 (DESIGN §
 
 Commands are PowerShell, run from the repo root unless a step says `cd`. Use the selected owner administration identity: a named IAM user with MFA while Free Tier credits remain, then IAM Identity Center. The named IAM user and MFA are verified ([HANDOFF.md](../HANDOFF.md)); still confirm the current identity (`aws sts get-caller-identity`) before using an owner-approved profile.
 
-**Never paste a secret value into a command line, a file or chat.** Values go into the Secrets Manager console. Where a command needs a value, it is read with `Read-Host -MaskInput` into an environment variable of the current shell only.
+**Never paste a secret value into a command line, a file or chat.** Values go into the Parameter Store console (SecureString JSON, D26). Where a command needs a value, it is read with `Read-Host -MaskInput` into an environment variable of the current shell only.
 
 ## 0. Before you start
 
@@ -63,9 +63,9 @@ gh api -X PUT repos/kentkodes/kentcrosswise/environments/prod
 
 This sets `AWS_ACCOUNT_ID`, `AWS_ROLE_CI_ARN`, `AWS_ROLE_PLAN_ARN`, `AWS_ROLE_DEPLOY_ARN`, the four `AWS_ROLE_AGENT_<ROLE>_ARN` variables, `AWS_ROLE_AGENT_MODEL_ARN`, `TF_STATE_BUCKET` and `NEON_CI_PROJECT_ID` (all non-secret IDs). The Neon project id is on the project's Settings page.
 
-**Model key for the work jobs (owner, after step 1).** The `kcw/agent/deepseek` secret is created manually by the account owner in the Secrets Manager console and is not managed by Terraform.
+**Model key for the work jobs (owner, after step 1).** The `/kcw/agent/deepseek` parameter is created manually by the account owner in the Parameter Store console and is not managed by Terraform.
 
-1. Secrets Manager console: create `kcw/agent/deepseek` with one key, `deepseek_api_key`, holding the DeepSeek API key. Paste the value only into the console.
+1. Parameter Store console: create `/kcw/agent/deepseek` (SecureString, Standard, default key) with the JSON value `{"deepseek_api_key": "<key>"}`. Paste the value only into the console.
 2. GitHub: create environment `agent-model` and set *Deployment branches* to *Selected branches* with `main` only (no tags, no other branches). The non-QA work jobs' AWS trust is the environment subject, not a branch, so this rule is what stops other branches from reading the key.
 
 ## 4. Check the roles live (P1-10)
@@ -86,16 +86,18 @@ P1 PR/prod subjects and wrong-role denial were verified on 2026-10-22; the isola
 
 ## 5. Fill the secrets needed now
 
-Secrets Manager console → the secret → *Retrieve secret value* → *Edit* → *Key/value*. Phase 1 needs:
+Fixed secrets live in SSM Parameter Store SecureStrings (D26): the parameter `/kcw/...` holds the JSON object that older steps below call the secret's key/value list. Wherever a step says secret container, Secrets Manager console or *Key/value*, use Parameter Store instead: create or edit the parameter with the same name (leading slash), type **SecureString**, tier **Standard**, KMS key `alias/aws/ssm`, value one JSON object such as `{"db_url": "..."}` (to add a key, edit the whole JSON value). The Secrets Manager containers from `infra/bootstrap` are unused until phase 2 removes them.
+
+Parameter Store console → the parameter → *Edit* (SecureString; the value is one JSON object holding the keys below). Phase 1 needs:
 
 | Secret                   | Keys to fill now                           | Where the value comes from                                                                                                                                    |
 | ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kcw/prod/web`           | `auth_secret`                              | a random string of at least 32 characters (below)                                                                                                             |
+| `/kcw/prod/web`           | `auth_secret`                              | a random string of at least 32 characters (below)                                                                                                             |
 |                          | `owner_email`                              | the Google account allowed to sign in                                                                                                                         |
 |                          | `google_client_id`, `google_client_secret` | Google Auth Platform → Clients; see the current account state in [SETUP.md](../SETUP.md)                                                                      |
-| `kcw/prod/origin-verify` | `origin_verify`                            | a long random value (below). CloudFront sends it to the server Lambda, which refuses requests without it (D25). Fill it before step 6, or the prod plan fails |
-| `kcw/ci`                 | `neon_api_key`                             | Neon → Settings → API keys, project-scoped to `kentcrosswise-ci` if offered                                                                                   |
-| `kcw/ci/e2e-login`       | `e2e_login`                                | a random string of at least 16 characters (below); the preview login token                                                                                    |
+| `/kcw/prod/origin-verify` | `origin_verify`                            | a long random value (below). CloudFront sends it to the server Lambda, which refuses requests without it (D25). Fill it before step 6, or the prod plan fails |
+| `/kcw/ci`                 | `neon_api_key`                             | Neon → Settings → API keys, project-scoped to `kentcrosswise-ci` if offered                                                                                   |
+| `/kcw/ci/e2e-login`       | `e2e_login`                                | a random string of at least 16 characters (below); the preview login token                                                                                    |
 
 This is the foundation provisioning procedure, not a current empty-secret checklist. Production DB, model and App configuration has since been supplied; preserve existing values. VAPID and pipeline readiness remains feature-specific.
 
@@ -141,7 +143,7 @@ pnpm seed
 Remove-Item Env:DATABASE_URL
 ```
 
-**Build and apply** (preview build: contains the preview login, reads `kcw/ci/e2e-login`):
+**Build and apply** (preview build: contains the preview login, reads `/kcw/ci/e2e-login`):
 
 ```powershell
 $env:KCW_ENV = "preview"; pnpm build-web; Remove-Item Env:KCW_ENV
@@ -157,7 +159,7 @@ The URL is never written to state (write-only SSM value). **Test**:
 
 ```powershell
 $env:BASE_URL = "<preview url>"
-$env:KCW_E2E_LOGIN = Read-Host -MaskInput "e2e_login from kcw/ci/e2e-login"
+$env:KCW_E2E_LOGIN = Read-Host -MaskInput "e2e_login from /kcw/ci/e2e-login"
 pnpm --filter web e2e
 Remove-Item Env:BASE_URL, Env:KCW_E2E_LOGIN
 ```
@@ -173,7 +175,7 @@ Remove-Item Env:TF_VAR_database_url
 cd ../..
 aws s3 rm "s3://$bucket/preview/pr-0.tfstate"
 # Neon console: delete branch preview/pr-0 (or let it expire)
-$env:NEON_API_KEY = Read-Host -MaskInput "neon_api_key from kcw/ci"
+$env:NEON_API_KEY = Read-Host -MaskInput "neon_api_key from /kcw/ci"
 pnpm check-preview-clean --pr 0 --bucket $bucket --neon-project "<kentcrosswise-ci project id>"
 Remove-Item Env:NEON_API_KEY
 ```
@@ -186,7 +188,7 @@ These manual steps use your admin profile. The `kcw-gh-ci` role's preview permis
 
 Workflows: `ci.yml` (every PR), `deploy.yml` (push to main, environment `prod`), `preview-gc.yml` (PR closed; nightly and manual sweep in environment `preview-gc`). Optional repo variable `KCW_DOMAIN_NAME` (empty = CloudFront URLs, D22).
 
-1. Re-apply bootstrap: `kcw-gh-ci` now also trusts `...:environment:preview-gc`, and the plan role may decrypt through Secrets Manager (needed to read `kcw/prod/origin-verify` for the prod plan):
+1. Re-apply bootstrap: `kcw-gh-ci` now also trusts `...:environment:preview-gc`, and the plan role may decrypt through Secrets Manager and SSM (needed to read `/kcw/prod/origin-verify` for the prod plan):
 
    ```powershell
    cd infra/bootstrap
@@ -206,7 +208,7 @@ Workflows: `ci.yml` (every PR), `deploy.yml` (push to main, environment `prod`),
    }
    ```
 
-3. Merge a reviewed PR through the current ruleset. `deploy.yml` runs strict production migration using kcw/prod/migrator, builds, applies and smoke-checks public/owner routes. A missing or invalid migrator configuration fails deployment.
+3. Merge a reviewed PR through the current ruleset. `deploy.yml` runs strict production migration using /kcw/prod/migrator, builds, applies and smoke-checks public/owner routes. A missing or invalid migrator configuration fails deployment.
 4. Open a throwaway PR from a branch of this repo. `ci.yml` must be green, including `ci/required`; the `preview` job's last step prints `pr-<n> is clean`, and the `preview-trusted` run's `prod-plan` shows the plan in its step summary (a trivial PR shows no infrastructure changes).
 5. Close the PR. `preview-gc (closed PR)` runs and reports no leftovers.
 6. `gh workflow run preview-gc.yml --ref main` (dry run by default) reports leftovers without changing anything.
@@ -227,18 +229,18 @@ The original foundation runs verified public home/demo responses, owner Google s
 
 Owner steps, in order. Nothing here is run by an agent.
 
-1. **Review the plan.** From this branch: `terraform -chdir=infra/bootstrap plan`. Expect: new secret containers `kcw/ci/e2e-login` and `kcw/prod/router`; changed descriptions of `kcw/ci`; the preview boundary policy and the `kcw-gh-ci` policy updated in place; two OACs (`kcw-preview-s3`, `kcw-preview-lambda`), two cache policies (`kcw-preview-server`, `kcw-preview-image`) and two SSM String parameters under `/kcw/shared/preview-cloudfront/` created. Nothing destroyed or replaced.
+1. **Review the plan.** From this branch: `terraform -chdir=infra/bootstrap plan`. Expect: new secret containers `/kcw/ci/e2e-login` and `/kcw/prod/router`; changed descriptions of `/kcw/ci`; the preview boundary policy and the `kcw-gh-ci` policy updated in place; two OACs (`kcw-preview-s3`, `kcw-preview-lambda`), two cache policies (`kcw-preview-server`, `kcw-preview-image`) and two SSM String parameters under `/kcw/shared/preview-cloudfront/` created. Nothing destroyed or replaced.
 2. **Apply bootstrap.** `terraform -chdir=infra/bootstrap apply` (owner credentials).
-3. **Fill the new secrets** in the console (Key/value view): `kcw/ci/e2e-login` key `e2e_login` = the current `e2e_login` value of `kcw/ci`; `kcw/prod/router` key `deepseek_api_key` = the current DeepSeek key (from `kcw/prod/models`).
-4. **Merge the PR.** The deploy applies prod. Its plan must show only the web server's environment (`KCW_MODELS_SECRET`) and read-policy change to `kcw/prod/router`, plus the four `moved` CloudFront addresses (OACs and cache policies now indexed `[0]`). No CloudFront distribution, OAC or cache policy replaced or destroyed.
-5. **Optional, later:** remove `e2e_login` from `kcw/ci` and `deepseek_api_key` from `kcw/prod/models` once nothing reads them (the essay-ingest categorize step still reads `deepseek_api_key` from `kcw/prod/models`, so keep it while that step is in use).
+3. **Fill the new secrets** in the console (Key/value view): `/kcw/ci/e2e-login` key `e2e_login` = the current `e2e_login` value of `/kcw/ci`; `/kcw/prod/router` key `deepseek_api_key` = the current DeepSeek key (from `/kcw/prod/models`).
+4. **Merge the PR.** The deploy applies prod. Its plan must show only the web server's environment (`KCW_MODELS_SECRET`) and read-policy change to `/kcw/prod/router`, plus the four `moved` CloudFront addresses (OACs and cache policies now indexed `[0]`). No CloudFront distribution, OAC or cache policy replaced or destroyed.
+5. **Optional, later:** remove `e2e_login` from `/kcw/ci` and `deepseek_api_key` from `/kcw/prod/models` once nothing reads them (the essay-ingest categorize step still reads `deepseek_api_key` from `/kcw/prod/models`, so keep it while that step is in use).
 
-Order matters: bootstrap before the merge (the preview job needs the shared CloudFront resources, the new boundary and the filled `kcw/ci/e2e-login`), and fill the secrets before the merge (prod routing and previews read them at runtime). Old previews created before the change are destroyed by the old policy's deletes, which the new CI role keeps.
+Order matters: bootstrap before the merge (the preview job needs the shared CloudFront resources, the new boundary and the filled `/kcw/ci/e2e-login`), and fill the secrets before the merge (prod routing and previews read them at runtime). Old previews created before the change are destroyed by the old policy's deletes, which the new CI role keeps.
 
 **Verification evidence still needed after the apply** (IAM policy simulation or a throwaway PR; none was run for this change):
 - Negative: with the `kcw-gh-ci` policy, `cloudfront:UpdateDistribution`/`TagResource`/`DeleteDistribution` on the prod distribution (tag `kcw:env=prod`) is denied.
 - Positive: a preview created with tags (distribution with `kcw:env=preview`, roles with `kcw:pr`) applies and destroys cleanly, using the shared OACs and cache policies.
-- Boundary: a preview role of PR 1 cannot read `/kcw/preview/pr-12/*`, the queues or buckets of another PR, or `kcw/ci`; it reads `kcw/ci/e2e-login`.
+- Boundary: a preview role of PR 1 cannot read `/kcw/preview/pr-12/*`, the queues or buckets of another PR, or `/kcw/ci`; it reads `/kcw/ci/e2e-login`.
 
 ## AR1 slice 2 cutover
 
