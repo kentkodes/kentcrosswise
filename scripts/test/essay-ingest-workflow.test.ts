@@ -161,21 +161,19 @@ describe("kcw-gh-essay-ingest role", () => {
     expect(policy).not.toMatch(/principals|identifiers/);
   });
 
-  it("can read only the pipeline and models secrets and put only under essays/text/", () => {
+  it("can read only the pipeline and models parameters and put only under essays/text/", () => {
     const actions = [...policy.matchAll(/actions\s*=\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((a) => a[1]));
     expect(actions).toEqual([
-      "secretsmanager:GetSecretValue", "ssm:GetParameter", "s3:PutObject", "secretsmanager:GetSecretValue", "ssm:GetParameter",
+      "ssm:GetParameter", "s3:PutObject", "ssm:GetParameter",
     ]);
     const resources = [...policy.matchAll(/resources\s*=\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((a) => a[1]));
     expect(resources).toEqual([
-      "${local.secret_arn}:kcw/prod/pipeline-??????",
       "${local.ssm_arn}:parameter/kcw/prod/pipeline",
       "${aws_s3_bucket.pipelines.arn}/essays/text/*",
-      "${local.secret_arn}:kcw/prod/models-??????",
       "${local.ssm_arn}:parameter/kcw/prod/models",
     ]);
     expect([...policy.matchAll(/\bsid\s*=\s*"([^"]+)"/g)].map((m) => m[1])).toEqual([
-      "PipelineSecret", "PipelineParameter", "PutEssayText", "ModelsSecret", "ModelsParameter",
+      "PipelineParameter", "PutEssayText", "ModelsParameter",
     ]);
     expect(policy).not.toMatch(/sqs|s3:(Get|List|Delete)|effect\s*=\s*"Allow"\s*\n\s*actions\s*=\s*\["\*"\]/);
     expect(policy).toContain('role   = aws_iam_role.github["kcw-gh-essay-ingest"].id');

@@ -27,7 +27,7 @@ const SECRET_TOKEN = "synthetic-refresh-token";
 const SETTINGS = { authSecret: "s".repeat(40), ownerEmail: "o@example.com" };
 
 describe("events.signIn stores the Google refresh token", () => {
-  const run = async (account: unknown, secretName: string | undefined = "kcw/test/google") => {
+  const run = async (account: unknown, secretName: string | undefined = "/kcw/test/google") => {
     const patch = vi.fn(async (_name: string, _values: Readonly<Record<string, string>>) => {});
     const cfg = buildAuthConfig(SETTINGS, [], undefined, {
       secretName,
@@ -40,7 +40,7 @@ describe("events.signIn stores the Google refresh token", () => {
 
   it("writes refresh_token, scope and connected_at for a full consent", async () => {
     const patch = await run({ provider: "google", refresh_token: SECRET_TOKEN, scope: CONSENT });
-    expect(patch).toHaveBeenCalledWith("kcw/test/google", {
+    expect(patch).toHaveBeenCalledWith("/kcw/test/google", {
       refresh_token: SECRET_TOKEN,
       scope: CONSENT,
       connected_at: "2026-11-15T10:00:00.000Z",
@@ -235,7 +235,7 @@ describe("ConnectionView states", () => {
 });
 
 describe("a secret container with no value yet", () => {
-  const NAME = "kcw/test/google-empty";
+  const NAME = "/kcw/test/google-empty";
   afterEach(() => {
     setDefaultSecretStore(undefined);
     delete process.env.KCW_GOOGLE_TOKEN_SECRET;

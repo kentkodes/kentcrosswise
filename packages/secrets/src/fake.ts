@@ -1,9 +1,5 @@
-import {
-  GetSecretValueCommand,
-  PutSecretValueCommand,
-} from "@aws-sdk/client-secrets-manager";
 import { GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
-import { SecretStore, isSsmName, type SecretJson, type SecretsManagerLike, type SsmLike } from "./store";
+import { SecretStore, isSsmName, type SecretJson, type SsmLike } from "./store";
 
 function awsError(name: string): Error {
   const err = new Error(name);
@@ -12,10 +8,10 @@ function awsError(name: string): Error {
 }
 
 /**
- * In-memory stand-in for both AWS clients. It records every command and can be told to fail.
+ * In-memory stand-in for the AWS SSM client. It records every command and can be told to fail.
  * Values are kept as raw strings, exactly like AWS.
  */
-export class FakeAwsSecrets implements SecretsManagerLike, SsmLike {
+export class FakeAwsSecrets implements SsmLike {
   readonly values = new Map<string, string>();
   readonly calls: { command: string; name: string }[] = [];
   /** If set, the next `send` throws an error with this AWS error name. */
@@ -27,29 +23,23 @@ export class FakeAwsSecrets implements SecretsManagerLike, SsmLike {
     }
   }
 
-  async send(
-    command: GetSecretValueCommand | PutSecretValueCommand | GetParameterCommand | PutParameterCommand,
-  ): Promise<unknown> {
-    if (command instanceof GetSecretValueCommand) return this.#get("GetSecretValue", command.input.SecretId, false);
+  async send(command: GetParameterCommand | PutParameterCommand): Promise<unknown> {
     if (command instanceof GetParameterCommand) {
       if (command.input.WithDecryption !== true) throw new Error("fake: GetParameter without WithDecryption");
-      return this.#get("GetParameter", command.input.Name, true);
-    }
-    if (command instanceof PutSecretValueCommand) {
-      return this.#put("PutSecretValue", command.input.SecretId, command.input.SecretString, false);
+      return this.#get("GetParameter", command.input.Name);
     }
     if (command instanceof PutParameterCommand) {
       if (command.input.Type !== "SecureString" || command.input.Overwrite !== true) {
         throw new Error("fake: PutParameter must be a SecureString with Overwrite");
       }
-      return this.#put("PutParameter", command.input.Name, command.input.Value, true);
+      return this.#put("PutParameter", command.input.Name, command.input.Value);
     }
     throw new Error("fake: unsupported command");
   }
 
-  #check(command: string, name: string | undefined, ssm: boolean): string {
+  #check(command: string, name: string | undefined): string {
     if (name === undefined) throw new Error(`fake: ${command} without a name`);
-    if (isSsmName(name) !== ssm) throw new Error(`fake: ${command} called for "${name}"`);
+    if (!isSsmName(name)) throw new Error(`fake: ${command} called for "${name}"`);
     this.calls.push({ command, name });
     if (this.failNextWith !== undefined) {
       const failure = this.failNextWith;
@@ -59,15 +49,15 @@ export class FakeAwsSecrets implements SecretsManagerLike, SsmLike {
     return name;
   }
 
-  #get(command: string, rawName: string | undefined, ssm: boolean): unknown {
-    const name = this.#check(command, rawName, ssm);
+  #get(command: string, rawName: string | undefined): unknown {
+    const name = this.#check(command, rawName);
     const value = this.values.get(name);
-    if (value === undefined) throw awsError(ssm ? "ParameterNotFound" : "ResourceNotFoundException");
-    return ssm ? { Parameter: { Name: name, Value: value } } : { Name: name, SecretString: value };
+    if (value === undefined) throw awsError("ParameterNotFound");
+    return { Parameter: { Name: name, Value: value } };
   }
 
-  #put(command: string, rawName: string | undefined, value: string | undefined, ssm: boolean): unknown {
-    const name = this.#check(command, rawName, ssm);
+  #put(command: string, rawName: string | undefined, value: string | undefined): unknown {
+    const name = this.#check(command, rawName);
     if (value === undefined) throw new Error(`fake: ${command} without a value`);
     this.values.set(name, value);
     return {};
@@ -80,5 +70,5 @@ export function createFakeSecrets(initial: Readonly<Record<string, string | Secr
   aws: FakeAwsSecrets;
 } {
   const aws = new FakeAwsSecrets(initial);
-  return { store: new SecretStore({ secretsManager: aws, ssm: aws }), aws };
+  return { store: new SecretStore({ ssm: aws }), aws };
 }

@@ -90,15 +90,15 @@ describe("settings", () => {
   };
 
   it("prod reads /kcw/prod/web by default, or the name in KCW_WEB_SECRET", async () => {
-    const { store, aws } = createFakeSecrets({ "/kcw/prod/web": web, "kcw/other/web": web });
+    const { store, aws } = createFakeSecrets({ "/kcw/prod/web": web, "/kcw/other/web": web });
     const s = await loadProdSettings({}, store);
     expect(s).toEqual({
       authSecret: web.auth_secret,
       ownerEmail: OWNER,
       google: { clientId: web.google_client_id, clientSecret: web.google_client_secret },
     });
-    await loadProdSettings({ KCW_WEB_SECRET: "kcw/other/web" }, store);
-    expect(new Set(aws.calls.map((c) => c.name))).toEqual(new Set(["/kcw/prod/web", "kcw/other/web"]));
+    await loadProdSettings({ KCW_WEB_SECRET: "/kcw/other/web" }, store);
+    expect(new Set(aws.calls.map((c) => c.name))).toEqual(new Set(["/kcw/prod/web", "/kcw/other/web"]));
   });
 
   it("prod rejects a short auth secret or a bad owner email", async () => {

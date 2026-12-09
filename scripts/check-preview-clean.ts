@@ -9,7 +9,7 @@
 // EventBridge Scheduler schedules cannot be tagged: kcw-pr-<n>-* schedule groups, every schedule in
 // them and kcw-pr-<n>-* schedules in the default group are listed by name prefix.
 // Env: AWS credentials (kcw-gh-ci or the owner's profile); TF_STATE_BUCKET; NEON_CI_PROJECT_ID;
-//      NEON_API_KEY or KCW_CI_NEON_API_KEY (as exported by aws-secretsmanager-get-secrets).
+//      NEON_API_KEY or KCW_CI_NEON_API_KEY (as exported by the ssm-json-env action).
 import { parseArgs } from "./lib/args";
 import { runMain } from "./lib/main";
 import { awsPreviewProbe, findPreviewLeftoversWithRetries } from "./lib/preview-clean";

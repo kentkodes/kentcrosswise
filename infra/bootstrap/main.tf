@@ -40,7 +40,6 @@ locals {
   region      = var.aws_region
   github_sub  = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
   state_name  = "kentcrosswise-tfstate-${var.aws_account_id}"
-  secret_arn  = "arn:${local.partition}:secretsmanager:${local.region}:${local.account_id}:secret"
   has_domain  = var.domain_name != ""
   preview_tag = { "kcw:env" = "preview" }
 }

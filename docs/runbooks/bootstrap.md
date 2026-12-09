@@ -24,7 +24,7 @@ $bucket = "kentcrosswise-tfstate-$acct"
 
 ## 1. Apply `infra/bootstrap` (local state)
 
-Creates: state bucket `kentcrosswise-tfstate-<account>` (versioned, encrypted, public access blocked), the GitHub OIDC provider, roles `kcw-gh-ci`, `kcw-gh-plan`, `kcw-gh-deploy` and four `kcw-gh-agent-{developer,qa,scraper,docs}` roles, `kcw-gh-agent-model` (the non-QA work jobs' DeepSeek key only), the policy `kcw-preview-boundary`, the fixed secret containers of DESIGN §6, and (with a domain) the ACM certificate for `domain`, `*.domain`, `*.preview.domain`.
+Creates: state bucket `kentcrosswise-tfstate-<account>` (versioned, encrypted, public access blocked), the GitHub OIDC provider, roles `kcw-gh-ci`, `kcw-gh-plan`, `kcw-gh-deploy` and four `kcw-gh-agent-{developer,qa,scraper,docs}` roles, `kcw-gh-agent-model` (the non-QA work jobs' DeepSeek key only), the policy `kcw-preview-boundary`, no secret containers (the fixed SSM parameters of DESIGN §6 are created by the owner in Parameter Store; Secrets Manager is removed, D26 phase 2), and (with a domain) the ACM certificate for `domain`, `*.domain`, `*.preview.domain`.
 
 ```powershell
 cd infra/bootstrap
@@ -86,7 +86,7 @@ P1 PR/prod subjects and wrong-role denial were verified on 2026-10-22; the isola
 
 ## 5. Fill the secrets needed now
 
-Fixed secrets live in SSM Parameter Store SecureStrings (D26): the parameter `/kcw/...` holds the JSON object that older steps below call the secret's key/value list. Wherever a step says secret container, Secrets Manager console or *Key/value*, use Parameter Store instead: create or edit the parameter with the same name (leading slash), type **SecureString**, tier **Standard**, KMS key `alias/aws/ssm`, value one JSON object such as `{"db_url": "..."}` (to add a key, edit the whole JSON value). The Secrets Manager containers from `infra/bootstrap` are unused until phase 2 removes them.
+Fixed secrets live in SSM Parameter Store SecureStrings (D26): the parameter `/kcw/...` holds the JSON object that older steps below call the secret's key/value list. Wherever an older step below says secret container, Secrets Manager console or *Key/value*, use Parameter Store instead: create or edit the parameter with the same name (leading slash), type **SecureString**, tier **Standard**, KMS key `alias/aws/ssm`, value one JSON object such as `{"db_url": "..."}` (to add a key, edit the whole JSON value). Phase 2 removed the Secrets Manager containers: the next bootstrap apply destroys the 17 (recoverable for 30 days) and denies the deploy role writes to these parameters, so the owner edits values only in the Parameter Store console.
 
 Parameter Store console → the parameter → *Edit* (SecureString; the value is one JSON object holding the keys below). Phase 1 needs:
 
@@ -188,7 +188,7 @@ These manual steps use your admin profile. The `kcw-gh-ci` role's preview permis
 
 Workflows: `ci.yml` (every PR), `deploy.yml` (push to main, environment `prod`), `preview-gc.yml` (PR closed; nightly and manual sweep in environment `preview-gc`). Optional repo variable `KCW_DOMAIN_NAME` (empty = CloudFront URLs, D22).
 
-1. Re-apply bootstrap: `kcw-gh-ci` now also trusts `...:environment:preview-gc`, and the plan role may decrypt through Secrets Manager and SSM (needed to read `/kcw/prod/origin-verify` for the prod plan):
+1. Re-apply bootstrap: `kcw-gh-ci` now also trusts `...:environment:preview-gc`, and the plan role may decrypt through SSM (needed to read `/kcw/prod/origin-verify` for the prod plan):
 
    ```powershell
    cd infra/bootstrap

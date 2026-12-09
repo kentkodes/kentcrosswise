@@ -1,5 +1,5 @@
 // Builds the orchestrator, relay and sweeper bundles exactly as `pnpm build-lambdas` does (into a temp dir)
-// and runs them in separate Node processes outside the repo, against a fake Secrets Manager / SQS
+// and runs them in separate Node processes outside the repo, against a fake SSM / SQS
 // HTTP endpoint (AWS_ENDPOINT_URL_*) and PGlite served over the wire protocol. Checks that each
 // bundle loads, that the happy path works, and what happens when a secret is missing or empty.
 import { execFile } from "node:child_process";
@@ -43,7 +43,7 @@ describe("Lambda targets match the infrastructure", () => {
   });
 });
 
-// ---------- fake AWS (SSM Parameter Store, Secrets Manager + SQS, JSON protocol) ----------
+// ---------- fake AWS (SSM Parameter Store + SQS, JSON protocol) ----------
 
 interface FakeAws {
   url: string;
@@ -65,15 +65,6 @@ async function startFakeAws(): Promise<FakeAws> {
     req.on("end", () => {
       const target = String(req.headers["x-amz-target"] ?? "");
       const input = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Record<string, string>;
-      if (target === "secretsmanager.GetSecretValue") {
-        const value = secrets.get(input.SecretId!);
-        if (value === undefined) {
-          reply(res, 400, { __type: "ResourceNotFoundException", message: "no value for AWSCURRENT" });
-        } else {
-          reply(res, 200, { Name: input.SecretId, SecretString: value });
-        }
-        return;
-      }
       if (target === "AmazonSSM.GetParameter") {
         const value = input.WithDecryption === (true as unknown) ? secrets.get(input.Name!) : undefined;
         if (value === undefined) {
@@ -244,7 +235,7 @@ describe("built Lambda bundles", () => {
       KCW_RELAY_ALLOWED_SENDER_IDS: String(SENDER_ID),
     });
 
-    it("forwards a signed delivery (Secrets Manager, Postgres and SQS through the bundled clients)", async () => {
+    it("forwards a signed delivery (SSM, Postgres and SQS through the bundled clients)", async () => {
       setSecrets({ "/kcw/github/webhook-secret": { secret: WEBHOOK_SECRET }, "/kcw/prod/relay": { db_url: relayDb.url } });
       const r = await invoke(out, file("relay"), env(), signedPush("bundle-ok-1"));
       expect(r.result).toMatchObject({ statusCode: 200, body: '{"result":"forwarded"}' });

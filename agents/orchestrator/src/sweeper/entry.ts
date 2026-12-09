@@ -1,6 +1,6 @@
 // Sweeper Lambda entry point (handler `index.handler` once bundled by `pnpm build-lambdas`;
 // infra/modules/scheduler). Production wiring of createSweeperHandler: AWS SDK SQS client and
-// Secrets Manager. Nothing runs at import time besides creating the clients.
+// SSM Parameter Store. Nothing runs at import time besides creating the clients.
 import { SQSClient, SendMessageCommand } from "@aws-sdk/client-sqs";
 import { SecretStore } from "@kcw/secrets";
 import { createSweeperHandler } from "./lambda";

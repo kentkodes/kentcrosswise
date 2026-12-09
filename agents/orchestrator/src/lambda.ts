@@ -1,5 +1,5 @@
 // Lambda entry point (handler `index.handler` once bundled; infra/modules/orchestrator).
-// Cold start: read the configuration from Secrets Manager (D9), set up the checkpointer tables in
+// Cold start: read the configuration from SSM Parameter Store (D9, D26), set up the checkpointer tables in
 // schema lg, and build the task graph (P2-10) with its dependencies: the task store (orch_rw), the
 // GitHub client (orchestrator App), the planner and public-title nodes (P2-11, Claude Opus 5.5
 // at high effort via AnthropicProvider) and the sanitizer's contact list (read per step by the graph). Warm

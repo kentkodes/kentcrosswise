@@ -3,7 +3,7 @@ import { createFakeSecrets } from "@kcw/secrets";
 import { describe, expect, it } from "vitest";
 import { VAPID_WRITTEN_LINE, VapidKeysExistError, writeVapidKeys } from "../lib/vapid-keys";
 
-const NAME = "kcw/test/web";
+const NAME = "/kcw/test/web";
 
 describe("writeVapidKeys", () => {
   it("writes a valid P-256 pair, keeps other keys, and returns only the fixed line", async () => {

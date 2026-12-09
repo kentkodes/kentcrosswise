@@ -60,15 +60,10 @@ describe("isolated publisher IAM source contracts", () => {
     `));
   });
 
-  it("grants the work-job model role only the DeepSeek secret and parameter, with no other AWS access", () => {
+  it("grants the work-job model role only the DeepSeek parameter, with no other AWS access", () => {
     const block = iam.slice(iam.indexOf('data "aws_iam_policy_document" "agent_model"'), iam.indexOf("# ---------- isolated agent publishers"));
     expect(compact(block)).toBe(compact(`
       data "aws_iam_policy_document" "agent_model" {
-        statement {
-          sid = "DeepseekKey"
-          actions = ["secretsmanager:GetSecretValue"]
-          resources = ["\${local.secret_arn}:kcw/agent/deepseek-??????"]
-        }
         statement {
           sid = "DeepseekKeyParameter"
           actions = ["ssm:GetParameter"]
@@ -83,16 +78,11 @@ describe("isolated publisher IAM source contracts", () => {
     `));
   });
 
-  it("grants exactly own App key (GetSecretValue until phase 2, GetParameter) and existing queue SendMessage, with no role chaining", () => {
+  it("grants exactly own App key parameter (GetParameter) and existing queue SendMessage, with no role chaining", () => {
     expect(iam).toMatch(/github_apps\s*=\s*\["developer", "qa", "scraper", "docs"\]/);
     expect(compact(publisherPolicy)).toBe(compact(`
       data "aws_iam_policy_document" "agent" {
         for_each = toset(local.github_apps)
-        statement {
-          sid = "OwnAppKey"
-          actions = ["secretsmanager:GetSecretValue"]
-          resources = ["\${local.secret_arn}:kcw/github/\${each.key}-app-??????"]
-        }
         statement {
           sid = "OwnAppKeyParameter"
           actions = ["ssm:GetParameter"]

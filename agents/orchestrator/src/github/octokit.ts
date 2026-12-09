@@ -534,7 +534,7 @@ const PEM = /-----BEGIN ((?:RSA )?PRIVATE KEY)-----([\s\S]*?)-----END \1-----/;
 
 /**
  * Rebuilds the App's PEM key so it parses whatever happened to its line breaks, then checks that
- * it does. A key pasted into the Secrets Manager console's key/value field loses its newlines
+ * it does. A key pasted into a single-line console field loses its newlines
  * (single-line input) or gets spaces or literal `\n` instead; the JWT library then fails before
  * any request (Node: "DECODER routines::unsupported" for PKCS#1, WebCrypto "Invalid keyData" for
  * PKCS#8), which surfaced as a status-less GitHubApiError on the first App call (P2-17 sweeper).

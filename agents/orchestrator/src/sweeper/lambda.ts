@@ -2,7 +2,7 @@
 // the production wiring). EventBridge Scheduler invokes it asynchronously every 15 minutes with
 // `{"scheduled_time": "<aws.scheduler.scheduled-time>"}` (infra/modules/scheduler).
 //
-// Configuration (D9: env holds names, values come from Secrets Manager):
+// Configuration (D9: env holds names, values come from SSM Parameter Store):
 //   KCW_ORCHESTRATOR_SECRET     /kcw/prod/orchestrator: db_url (orch_rw) and the orchestrator App
 //                               credentials. The sweeper acts as the orchestrator, so it reads the
 //                               orchestrator's secret rather than a copy of the App key.

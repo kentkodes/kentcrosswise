@@ -34,7 +34,7 @@ Open risk: the spend cap stays soft; unpriced and usage-unknown rows add $0 to t
 | E6 | Per-site extractors with public-domain fixtures; keep paywall and login boundaries and the link-only fallback; add the navigation/ad-text and language checks of SPEC item 4 with the first non-Gutenberg extractor. |
 | E10 | Nightly source health and weekly quality report; deferred until E5 or the Scraper-builder runs. |
 | H12 | Web push: the owner's iPhone Home Screen check. |
-| D26 | Secrets move to SSM Parameter Store (DESIGN D26). Phase 1 (consumers read SSM) needs the bootstrap apply before the merge and `/kcw/prod/google-owner-token` created by the consent; phase 2 removes `infra/bootstrap/secrets.tf` and the Secrets Manager grants. |
+| D26 | Secrets move to SSM Parameter Store (DESIGN D26). Phase 1 (consumers read SSM) needs the bootstrap apply before the merge and `/kcw/prod/google-owner-token` created by the consent; phase 2 (this branch `infra/secrets-to-ssm-phase2`) removes the Secrets Manager containers, grants, output and client; the bootstrap apply destroys the 17 containers (30-day recovery) and adds the deploy-role deny on writing the fixed parameters. The owner edits values in Parameter Store (SecureString, JSON). |
 
 Decisions not recorded elsewhere: a link-only essay passes acceptance with a title and author (zero approved seeds fails); the X-ray overlay uses no accent colour and keeps its state per browser tab.
 
