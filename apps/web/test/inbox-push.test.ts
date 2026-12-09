@@ -131,7 +131,7 @@ describe("loadVapidKeys", () => {
   const store = (values: Record<string, string>) => ({
     get: (async (_name: string, key?: string) => {
       if (key && key in values) return values[key]!;
-      throw new SecretKeyMissingError("kcw/prod/web", key ?? "");
+      throw new SecretKeyMissingError("/kcw/prod/web", key ?? "");
     }) as never,
   });
   it("reads both keys from the named secret and treats a missing key as not set up", async () => {

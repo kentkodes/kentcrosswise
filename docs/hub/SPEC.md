@@ -61,7 +61,7 @@ Each current GitHub permission profile has its own GitHub App owned by the owner
 
 ## Stack
 
-TypeScript on Node.js, one public monorepo `kentcrosswise`. Next.js on AWS Lambda via OpenNext behind CloudFront; S3; SQS; EventBridge Scheduler; Secrets Manager (every secret; none in the repo); Route 53 (`kentcrosswise.com`); Neon Postgres (branch per PR); Terraform (state in S3). Runtime model/provider choices live in [../DESIGN.md](../DESIGN.md), sections 0 and 4.1.
+TypeScript on Node.js, one public monorepo `kentcrosswise`. Next.js on AWS Lambda via OpenNext behind CloudFront; S3; SQS; EventBridge Scheduler; SSM Parameter Store SecureStrings (every secret; none in the repo); Route 53 (`kentcrosswise.com`); Neon Postgres (branch per PR); Terraform (state in S3). Runtime model/provider choices live in [../DESIGN.md](../DESIGN.md), sections 0 and 4.1.
 
 ## Rules
 

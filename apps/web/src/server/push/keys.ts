@@ -4,7 +4,7 @@ import { SecretFormatError, SecretKeyMissingError, SecretNotFoundError, type Sec
 import type { VapidKeys } from "./vapid";
 
 const WEB_SECRET_ENV = "KCW_WEB_SECRET";
-const DEFAULT_WEB_SECRET = "kcw/prod/web";
+const DEFAULT_WEB_SECRET = "/kcw/prod/web";
 
 export async function loadVapidKeys(
   env: Readonly<Record<string, string | undefined>> = process.env,

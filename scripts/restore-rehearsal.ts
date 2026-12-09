@@ -13,7 +13,7 @@ await runMain(async () => {
       `Usage: pnpm restore-rehearsal --isolated [db option]\n\n` +
         `Checks a restored database: every migration on disk recorded with a matching checksum and none pending,\n` +
         `and row counts of the hub, essays and agent tables. Prints counts only. Exits 1 on any failure.\n` +
-        `Refuses to run without --isolated, and refuses production secret names (kcw/prod/...).\n\n${DB_HELP}`,
+        `Refuses to run without --isolated, and refuses production secret names (/kcw/prod/...).\n\n${DB_HELP}`,
     );
     return;
   }

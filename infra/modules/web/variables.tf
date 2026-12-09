@@ -42,13 +42,13 @@ variable "route53_zone_id" {
 }
 
 variable "secret_names" {
-  description = "Secrets Manager secret names the server function may read (D9)."
+  description = "SSM SecureString names (starting with \"/\") the server function may read (D9)."
   type        = list(string)
   default     = []
 }
 
 variable "writable_secret_names" {
-  description = "Secrets Manager secret names the server function may also write (PutSecretValue), e.g. rewritten OAuth tokens. Each is also readable. Previews: none."
+  description = "SSM SecureString names the server function may also write (ssm:PutParameter), e.g. rewritten OAuth tokens. Each is also readable. Previews: none."
   type        = list(string)
   default     = []
 }
@@ -139,12 +139,12 @@ variable "origin_verify_value" {
 }
 
 variable "origin_verify_secret_name" {
-  description = "D25: where the server reads the same value: a Secrets Manager name (with origin_verify_secret_key) or an SSM SecureString name starting with \"/\"."
+  description = "D25: where the server reads the same value: an SSM SecureString name starting with \"/\" (with origin_verify_secret_key when it holds JSON)."
   type        = string
 }
 
 variable "origin_verify_secret_key" {
-  description = "JSON key inside origin_verify_secret_name (Secrets Manager only)."
+  description = "JSON key inside origin_verify_secret_name; null when the parameter holds the raw value (previews)."
   type        = string
   default     = null
 }

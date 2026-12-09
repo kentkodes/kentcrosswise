@@ -9,8 +9,8 @@ const URL_PUBLIC = "postgres://web_public_user:pw@db.example.invalid/app";
 
 describe("resolveDatabaseUrl", () => {
   it("prod: reads db_url for web_rw and db_url_public for web_public from KCW_WEB_SECRET", async () => {
-    const { store } = createFakeSecrets({ "kcw/prod/web": { db_url: URL_RW, db_url_public: URL_PUBLIC } });
-    const env = { KCW_WEB_SECRET: "kcw/prod/web" };
+    const { store } = createFakeSecrets({ "/kcw/prod/web": { db_url: URL_RW, db_url_public: URL_PUBLIC } });
+    const env = { KCW_WEB_SECRET: "/kcw/prod/web" };
     await expect(resolveDatabaseUrl("web_rw", env, store, false)).resolves.toBe(URL_RW);
     await expect(resolveDatabaseUrl("web_public", env, store, false)).resolves.toBe(URL_PUBLIC);
   });
@@ -18,35 +18,35 @@ describe("resolveDatabaseUrl", () => {
   it("prod: a missing secret, key or empty value is DbNotConfiguredError without the value", async () => {
     const cases = [
       createFakeSecrets({}).store,
-      createFakeSecrets({ "kcw/prod/web": { auth_secret: "x" } }).store,
-      createFakeSecrets({ "kcw/prod/web": { db_url: "", db_url_public: "" } }).store,
-      createFakeSecrets({ "kcw/prod/web": "not json" }).store,
+      createFakeSecrets({ "/kcw/prod/web": { auth_secret: "x" } }).store,
+      createFakeSecrets({ "/kcw/prod/web": { db_url: "", db_url_public: "" } }).store,
+      createFakeSecrets({ "/kcw/prod/web": "not json" }).store,
     ];
     for (const store of cases) {
       await expect(resolveDatabaseUrl("web_public", {}, store, false)).rejects.toBeInstanceOf(DbNotConfiguredError);
     }
-    const leaky = createFakeSecrets({ "kcw/prod/web": { db_url: "mysql://secret-value" } }).store;
+    const leaky = createFakeSecrets({ "/kcw/prod/web": { db_url: "mysql://secret-value" } }).store;
     const err = await resolveDatabaseUrl("web_rw", {}, leaky, false).catch((e: Error) => e);
     expect(err).toBeInstanceOf(DbNotConfiguredError);
     expect(String((err as Error).message)).not.toContain("secret-value");
   });
 
   it("prod: access errors are not 'not configured'", async () => {
-    const { store, aws } = createFakeSecrets({ "kcw/prod/web": { db_url: URL_RW } });
+    const { store, aws } = createFakeSecrets({ "/kcw/prod/web": { db_url: URL_RW } });
     aws.failNextWith = "AccessDeniedException";
     const err = await resolveDatabaseUrl("web_rw", {}, store, false).catch((e: Error) => e);
     expect(err).not.toBeInstanceOf(DbNotConfiguredError);
   });
 
   it("prod builds ignore the preview and local variables", async () => {
-    const { store } = createFakeSecrets({ "kcw/prod/web": { db_url: URL_RW } });
+    const { store } = createFakeSecrets({ "/kcw/prod/web": { db_url: URL_RW } });
     const env = { KCW_LOCAL_DATABASE_URL: URL_PUBLIC, KCW_DATABASE_URL_PARAM: "/kcw/preview/pr-1/database-url" };
     await expect(resolveDatabaseUrl("web_rw", env, store, false)).resolves.toBe(URL_RW);
   });
 
   it("preview: the SSM parameter for both roles; never the prod secret", async () => {
     const param = "/kcw/preview/pr-7/database-url";
-    const { store, aws } = createFakeSecrets({ [param]: URL_RW, "kcw/prod/web": { db_url: URL_PUBLIC } });
+    const { store, aws } = createFakeSecrets({ [param]: URL_RW, "/kcw/prod/web": { db_url: URL_PUBLIC } });
     const env = { KCW_DATABASE_URL_PARAM: param };
     await expect(resolveDatabaseUrl("web_rw", env, store, true)).resolves.toBe(URL_RW);
     await expect(resolveDatabaseUrl("web_public", env, store, true)).resolves.toBe(URL_RW);

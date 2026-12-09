@@ -41,12 +41,11 @@ runs:
         aws-region: us-east-1
         role-duration-seconds: 3600
 
-    - name: Read kcw/ci
-      uses: aws-actions/aws-secretsmanager-get-secrets@v3
+    - name: Read /kcw/ci
+      uses: ./.github/actions/ssm-json-env
       with:
-        secret-ids: |
-          KCW_CI, kcw/ci
-        parse-json-secrets: true
+        parameters: |
+          KCW_CI, /kcw/ci
 
     - name: Find leftovers
       id: find

@@ -14,7 +14,7 @@ describe("assertIsolatedTarget", () => {
     expect(run("--isolated", "--secret", "kcw/restore/branch")).not.toThrow();
   });
 
-  it.each(["kcw/prod/migrator", "kcw/prod/web", "/kcw/prod/db", "kcw/production/x"])("refuses the production secret %s even with --isolated", (name) => {
+  it.each(["/kcw/prod/migrator", "/kcw/prod/web", "/kcw/production/x", "kcw/prod/migrator"])("refuses the production secret %s even with --isolated", (name) => {
     expect(run("--isolated", "--secret", name)).toThrow(/production/);
   });
 

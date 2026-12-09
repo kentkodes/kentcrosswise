@@ -26,7 +26,7 @@ export interface RelayResponse {
 }
 
 export interface RelayDeps {
-  /** The webhook secret (`kcw/github/webhook-secret`, key `secret`). */
+  /** The webhook secret (`/kcw/github/webhook-secret`, key `secret`). */
   secret: string;
   /** GitHub account ids (`sender.id`) of our Apps' bot users and the owner. */
   allowedSenderIds: ReadonlySet<number>;

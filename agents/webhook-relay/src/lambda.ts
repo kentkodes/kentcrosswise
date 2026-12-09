@@ -10,7 +10,7 @@ import { handleDelivery, type RelayResponse } from "./relay";
 import { sqlRelayStore, type RelayStore, type SqlQuery } from "./store";
 
 export const ENV = {
-  /** Secret holding the webhook secret under key `secret` (default `kcw/github/webhook-secret`, §6). */
+  /** Secret holding the webhook secret under key `secret` (default `/kcw/github/webhook-secret`, §6). */
   webhookSecretName: "KCW_WEBHOOK_SECRET_NAME",
   /** Secret holding the relay's database URL under key `db_url`. */
   dbSecretName: "KCW_RELAY_DB_SECRET_NAME",
@@ -19,7 +19,7 @@ export const ENV = {
   allowedSenderIds: "KCW_RELAY_ALLOWED_SENDER_IDS",
 } as const;
 
-export const DEFAULT_WEBHOOK_SECRET_NAME = "kcw/github/webhook-secret";
+export const DEFAULT_WEBHOOK_SECRET_NAME = "/kcw/github/webhook-secret";
 
 export interface RelayConfig {
   webhookSecretName: string;

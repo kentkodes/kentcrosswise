@@ -6,31 +6,31 @@ const URL_OK = "postgresql://migrator:synthetic@ep-example.invalid/kcw?sslmode=r
 
 describe("readDbUrl", () => {
   it("returns a postgres URL", async () => {
-    expect(await readDbUrl("kcw/prod/migrator", async () => ` ${URL_OK} `, true)).toBe(URL_OK);
+    expect(await readDbUrl("/kcw/prod/migrator", async () => ` ${URL_OK} `, true)).toBe(URL_OK);
   });
 
   it("with --skip-if-unset, turns an unset secret into DbNotConfigured", async () => {
     const cases: (() => Promise<string>)[] = [
       async () => {
-        throw new SecretNotFoundError('Secret "kcw/prod/migrator" has no value', "kcw/prod/migrator");
+        throw new SecretNotFoundError('Secret "/kcw/prod/migrator" has no value', "/kcw/prod/migrator");
       },
       async () => {
-        throw new SecretKeyMissingError("kcw/prod/migrator", "db_url");
+        throw new SecretKeyMissingError("/kcw/prod/migrator", "db_url");
       },
       async () => "",
       async () => "fill me in",
     ];
     for (const read of cases) {
-      await expect(readDbUrl("kcw/prod/migrator", read, true)).rejects.toBeInstanceOf(DbNotConfigured);
+      await expect(readDbUrl("/kcw/prod/migrator", read, true)).rejects.toBeInstanceOf(DbNotConfigured);
     }
   });
 
   it("still fails on access errors, and on bad values when not optional", async () => {
     const denied = async (): Promise<string> => {
-      throw new SecretAccessError("AccessDenied reading kcw/prod/migrator", "kcw/prod/migrator");
+      throw new SecretAccessError("AccessDenied reading /kcw/prod/migrator", "/kcw/prod/migrator");
     };
-    await expect(readDbUrl("kcw/prod/migrator", denied, true)).rejects.toBeInstanceOf(SecretAccessError);
-    await expect(readDbUrl("kcw/prod/migrator", async () => "", false)).rejects.toThrow(/not a postgres/);
+    await expect(readDbUrl("/kcw/prod/migrator", denied, true)).rejects.toBeInstanceOf(SecretAccessError);
+    await expect(readDbUrl("/kcw/prod/migrator", async () => "", false)).rejects.toThrow(/not a postgres/);
   });
 
   it("never puts the value in the message", async () => {

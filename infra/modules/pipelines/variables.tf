@@ -35,7 +35,7 @@ variable "metadata_bucket_name" {
 }
 
 variable "credential_name" {
-  description = "Secret name in production; synthetic SSM database parameter path in previews. Never a credential value."
+  description = "SSM SecureString name: the JSON secret in production, the raw database URL parameter in previews. Never a credential value."
   type        = string
 }
 

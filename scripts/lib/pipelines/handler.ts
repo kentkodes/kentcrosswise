@@ -89,7 +89,7 @@ export function createPipelineHandler(deps: HandlerDeps) {
     let db: PipelineConnection | undefined;
     let adapters: ReturnType<typeof createAwsAdapters> | undefined;
     try {
-      const url = await deps.secret(secretName, secretName.startsWith("/") ? undefined : "db_url");
+      const url = await deps.secret(secretName, deps.env.KCW_ENV === "prod" ? "db_url" : undefined);
       if (!url.trim()) throw new PipelineFailure("database_url_empty");
       db = asPipelineRole(await deps.connect(url));
       await assertPipelineRole(db);

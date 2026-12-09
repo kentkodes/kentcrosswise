@@ -150,7 +150,7 @@ module "web" {
   domain_names             = local.has_domain ? [local.host] : []
   acm_certificate_arn      = local.has_domain ? data.aws_acm_certificate.this[0].arn : null
   route53_zone_id          = local.has_domain ? data.aws_route53_zone.this[0].zone_id : null
-  secret_names             = ["kcw/ci/e2e-login"]
+  secret_names             = ["/kcw/ci/e2e-login"]
   shared_cloudfront = {
     s3_oac_id              = data.aws_ssm_parameter.shared_s3_oac_id.insecure_value
     lambda_oac_id          = data.aws_ssm_parameter.shared_lambda_oac_id.insecure_value
@@ -163,7 +163,7 @@ module "web" {
   origin_verify_secret_name = aws_ssm_parameter.origin_verify.name
 
   server_environment = {
-    KCW_CI_SECRET          = "kcw/ci/e2e-login"
+    KCW_CI_SECRET          = "/kcw/ci/e2e-login"
     KCW_DATABASE_URL_PARAM = aws_ssm_parameter.database_url.name
   }
 }

@@ -23,7 +23,7 @@ locals {
   zip_dir             = "${path.root}/.terraform/kcw-scheduler"
   sweeper_package_dir = coalesce(var.sweeper_package_dir, "${path.module}/stub/sweeper")
 
-  orchestrator_secret_arn = "arn:${local.partition}:secretsmanager:${local.region}:${local.account_id}:secret:${var.orchestrator_secret_name}-??????"
+  orchestrator_secret_arn = "arn:${local.partition}:ssm:${local.region}:${local.account_id}:parameter/${trimprefix(var.orchestrator_secret_name, "/")}"
 }
 
 # ---------- sweeper Lambda ----------
@@ -68,11 +68,11 @@ data "aws_iam_policy_document" "sweeper" {
     resources = [var.queue_arn]
   }
 
-  # db_url (orch_rw) and the orchestrator App credentials. A separate kcw/prod/sweeper secret would
+  # db_url (orch_rw) and the orchestrator App credentials. A separate /kcw/prod/sweeper parameter would
   # need a second copy of the App private key, so the sweeper reads the orchestrator's own.
   statement {
     sid       = "ReadOrchestratorSecret"
-    actions   = ["secretsmanager:GetSecretValue"]
+    actions   = ["ssm:GetParameter"]
     resources = [local.orchestrator_secret_arn]
   }
 }

@@ -57,7 +57,7 @@ describe("essay-ingest workflow", () => {
     expect(step("aws-actions/configure-aws-credentials@")).toContain(gate);
     const store = step("--phase store");
     expect(store).toContain(gate);
-    expect(store).toContain("--secret kcw/prod/pipeline");
+    expect(store).toContain("--secret /kcw/prod/pipeline");
     expect(yml.indexOf("--phase store")).toBeGreaterThan(aws());
     expect(yml.split("--phase store")).toHaveLength(2);
   });
@@ -66,7 +66,7 @@ describe("essay-ingest workflow", () => {
     expect(yml).toMatch(/ {6}categorize:\n {8}description: [^\n]*\n {8}type: boolean\n {8}default: false\n/);
     const cat = step("--phase categorize");
     expect(cat).toContain("if: vars.AWS_ROLE_ESSAY_INGEST_ARN != '' && inputs.categorize");
-    expect(cat).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --secret kcw/prod/pipeline --confirm');
+    expect(cat).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --secret /kcw/prod/pipeline --confirm');
     expect(cat).not.toMatch(/--bucket|--models-secret|\$\{\{/);
     expect(yml.split("--phase categorize")).toHaveLength(2);
     expect(yml.indexOf("--phase categorize")).toBeGreaterThan(yml.indexOf("--phase store"));
@@ -81,7 +81,7 @@ describe("essay-ingest workflow", () => {
     expect(store).toContain("if: vars.AWS_ROLE_ESSAY_INGEST_ARN != '' && !inputs.reextract");
     const re = step("--phase reextract");
     expect(re).toContain("if: vars.AWS_ROLE_ESSAY_INGEST_ARN != '' && inputs.reextract");
-    expect(re).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --bucket "$KCW_BUCKET" --secret kcw/prod/pipeline --confirm');
+    expect(re).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --bucket "$KCW_BUCKET" --secret /kcw/prod/pipeline --confirm');
     expect(re).toContain("KCW_BUCKET: kentcrosswise-pipelines-${{ vars.AWS_ACCOUNT_ID }}");
     expect(re).not.toMatch(/inputs\.book_ids|\$\{\{ inputs\.(?!reextract)/);
     expect(yml.split("--phase reextract")).toHaveLength(2);
@@ -97,7 +97,7 @@ describe("essay-ingest workflow", () => {
     expect(yml).toMatch(/ {6}hooks:\n {8}description: [^\n]*\n {8}type: boolean\n {8}default: false\n/);
     const hooks = step("--phase hooks");
     expect(hooks).toContain("if: vars.AWS_ROLE_ESSAY_INGEST_ARN != '' && inputs.hooks && !inputs.reextract && !inputs.acceptance");
-    expect(hooks).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --secret kcw/prod/pipeline --confirm');
+    expect(hooks).toContain('--ids "$BOOK_IDS" --dir "$RUNNER_TEMP/gutenberg" --secret /kcw/prod/pipeline --confirm');
     expect(hooks).not.toMatch(/--bucket|--models-secret|\$\{\{/);
     expect(yml.split("--phase hooks")).toHaveLength(2);
     expect(yml.split("inputs.hooks")).toHaveLength(2);
@@ -111,7 +111,7 @@ describe("essay-ingest workflow", () => {
     expect(yml).toContain("ACCEPTANCE: ${{ inputs.acceptance }}");
     const acc = step("--phase acceptance");
     expect(acc).toContain("if: vars.AWS_ROLE_ESSAY_INGEST_ARN != '' && inputs.acceptance");
-    expect(acc).toContain("run: pnpm essay-ingest --phase acceptance --secret kcw/prod/pipeline");
+    expect(acc).toContain("run: pnpm essay-ingest --phase acceptance --secret /kcw/prod/pipeline");
     expect(acc).not.toMatch(/--ids|--bucket|BOOK_IDS|\$\{\{/);
     expect(yml.split("--phase acceptance")).toHaveLength(2);
     expect(yml.indexOf("--phase acceptance")).toBeGreaterThan(aws());
@@ -163,14 +163,20 @@ describe("kcw-gh-essay-ingest role", () => {
 
   it("can read only the pipeline and models secrets and put only under essays/text/", () => {
     const actions = [...policy.matchAll(/actions\s*=\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((a) => a[1]));
-    expect(actions).toEqual(["secretsmanager:GetSecretValue", "s3:PutObject", "secretsmanager:GetSecretValue"]);
+    expect(actions).toEqual([
+      "secretsmanager:GetSecretValue", "ssm:GetParameter", "s3:PutObject", "secretsmanager:GetSecretValue", "ssm:GetParameter",
+    ]);
     const resources = [...policy.matchAll(/resources\s*=\s*\[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((a) => a[1]));
     expect(resources).toEqual([
       "${local.secret_arn}:kcw/prod/pipeline-??????",
+      "${local.ssm_arn}:parameter/kcw/prod/pipeline",
       "${aws_s3_bucket.pipelines.arn}/essays/text/*",
       "${local.secret_arn}:kcw/prod/models-??????",
+      "${local.ssm_arn}:parameter/kcw/prod/models",
     ]);
-    expect([...policy.matchAll(/\bsid\s*=\s*"([^"]+)"/g)].map((m) => m[1])).toEqual(["PipelineSecret", "PutEssayText", "ModelsSecret"]);
+    expect([...policy.matchAll(/\bsid\s*=\s*"([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "PipelineSecret", "PipelineParameter", "PutEssayText", "ModelsSecret", "ModelsParameter",
+    ]);
     expect(policy).not.toMatch(/sqs|s3:(Get|List|Delete)|effect\s*=\s*"Allow"\s*\n\s*actions\s*=\s*\["\*"\]/);
     expect(policy).toContain('role   = aws_iam_role.github["kcw-gh-essay-ingest"].id');
   });

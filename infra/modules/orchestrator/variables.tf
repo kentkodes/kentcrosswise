@@ -21,7 +21,7 @@ variable "relay_package_dir" {
 }
 
 variable "orchestrator_secret_names" {
-  description = "Secrets Manager names the orchestrator Lambda may read (D9, DESIGN §6)."
+  description = "SSM SecureString names (starting with a slash) the orchestrator Lambda may read (D9, DESIGN §6)."
   type        = list(string)
 }
 

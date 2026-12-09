@@ -279,12 +279,11 @@ jobs:
           role-duration-seconds: 3600
 
       # Only the Neon provisioner key (KCW_CI_NEON_API_KEY). The e2e login is not read here.
-      - name: Read kcw/ci
-        uses: aws-actions/aws-secretsmanager-get-secrets@v3
+      - name: Read /kcw/ci
+        uses: ./.github/actions/ssm-json-env
         with:
-          secret-ids: |
-            KCW_CI, kcw/ci
-          parse-json-secrets: true
+          parameters: |
+            KCW_CI, /kcw/ci
 
       - name: Terraform init (preview/pr-${{ needs.verify.outputs.pr_number }}.tfstate)
         id: tfinit
@@ -352,7 +351,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Runs candidate test code. Holds only the synthetic preview login (environment secret E2E_LOGIN, which
-    # must equal kcw/ci/e2e-login); no id-token, no AWS, no Neon, read-only repository token.
+    # must equal /kcw/ci/e2e-login); no id-token, no AWS, no Neon, read-only repository token.
     environment: preview-e2e
     permissions:
       contents: read
@@ -430,13 +429,12 @@ jobs:
           aws-region: us-east-1
           role-duration-seconds: 3600
 
-      - name: Read kcw/ci
+      - name: Read /kcw/ci
         if: always() && steps.aws.outcome == 'success'
-        uses: aws-actions/aws-secretsmanager-get-secrets@v3
+        uses: ./.github/actions/ssm-json-env
         with:
-          secret-ids: |
-            KCW_CI, kcw/ci
-          parse-json-secrets: true
+          parameters: |
+            KCW_CI, /kcw/ci
 
       # terraform destroy evaluates the preview config, which reads the build output: build main's, not the candidate's.
       - name: Preview build from main (for terraform destroy)

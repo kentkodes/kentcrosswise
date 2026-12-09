@@ -13,7 +13,7 @@ const lambdaBefore = {
   memory_size: 1024,
   source_code_hash: "aaa",
   last_modified: "2026-10-22T10:00:00Z",
-  environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b1", KCW_WEB_SECRET: "kcw/prod/web" } }],
+  environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b1", KCW_WEB_SECRET: "/kcw/prod/web" } }],
 };
 
 describe("changeKind", () => {
@@ -30,7 +30,7 @@ describe("changeKind", () => {
 
 describe("changedPaths", () => {
   it("finds differing leaves and unknown-after-apply paths", () => {
-    const after = { ...lambdaBefore, source_code_hash: "bbb", last_modified: null, environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b2", KCW_WEB_SECRET: "kcw/prod/web" } }] };
+    const after = { ...lambdaBefore, source_code_hash: "bbb", last_modified: null, environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b2", KCW_WEB_SECRET: "/kcw/prod/web" } }] };
     expect(changedPaths(lambdaBefore, after, { last_modified: true })).toEqual([
       "environment.0.variables.OPEN_NEXT_BUILD_ID",
       "last_modified",
@@ -53,7 +53,7 @@ describe("summarizePlan", () => {
   });
 
   it("counts a new build (code, build id, assets, cache) as artifact only", () => {
-    const after = { ...lambdaBefore, source_code_hash: "bbb", environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b2", KCW_WEB_SECRET: "kcw/prod/web" } }] };
+    const after = { ...lambdaBefore, source_code_hash: "bbb", environment: [{ variables: { OPEN_NEXT_BUILD_ID: "b2", KCW_WEB_SECRET: "/kcw/prod/web" } }] };
     const plan: TerraformPlanJson = {
       resource_changes: [
         rc("module.web.aws_lambda_function.server", "aws_lambda_function", ["update"], lambdaBefore, after, { last_modified: true }),

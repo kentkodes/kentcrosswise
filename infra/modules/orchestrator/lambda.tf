@@ -37,7 +37,7 @@ data "aws_iam_policy_document" "orchestrator" {
     for_each = length(local.orchestrator_secret_arns) > 0 ? [1] : []
     content {
       sid       = "ReadOwnSecrets"
-      actions   = ["secretsmanager:GetSecretValue"]
+      actions   = ["ssm:GetParameter"]
       resources = local.orchestrator_secret_arns
     }
   }
@@ -125,7 +125,7 @@ data "aws_iam_policy_document" "relay" {
     for_each = length(local.relay_secret_arns) > 0 ? [1] : []
     content {
       sid       = "ReadOwnSecrets"
-      actions   = ["secretsmanager:GetSecretValue"]
+      actions   = ["ssm:GetParameter"]
       resources = local.relay_secret_arns
     }
   }
@@ -167,7 +167,7 @@ resource "aws_lambda_function" "relay" {
 }
 
 # Public (AuthType NONE): GitHub cannot sign webhook deliveries with SigV4. The relay authenticates
-# every request itself by verifying X-Hub-Signature-256 with kcw/github/webhook-secret (DESIGN §1,
+# every request itself by verifying X-Hub-Signature-256 with /kcw/github/webhook-secret (DESIGN §1,
 # P2-05) before doing anything else; the stub answers 503 without reading anything.
 resource "aws_lambda_function_url" "relay" {
   function_name      = aws_lambda_function.relay.function_name

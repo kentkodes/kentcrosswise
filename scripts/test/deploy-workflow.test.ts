@@ -25,14 +25,14 @@ describe("deploy.yml order", () => {
   it("builds the web app and the Lambda bundles before the production migration", () => {
     const web = index("pnpm build-web");
     const lambdas = index("pnpm build-lambdas");
-    const migrate = index("pnpm migrate --secret kcw/prod/migrator");
+    const migrate = index("pnpm migrate --secret /kcw/prod/migrator");
     expect(web).toBeLessThan(migrate);
     expect(lambdas).toBeLessThan(migrate);
   });
 
   it("migrates before terraform apply, and applies before the cache clear and the smoke check", () => {
     const order = [
-      "pnpm migrate --secret kcw/prod/migrator",
+      "pnpm migrate --secret /kcw/prod/migrator",
       "terraform -chdir=infra/prod init",
       "terraform -chdir=infra/prod apply",
       "aws cloudfront create-invalidation",

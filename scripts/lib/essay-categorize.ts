@@ -34,7 +34,7 @@ export const TYPE_INSTRUCTIONS = [
 /** Words of the essay sent to the model. */
 export const EXCERPT_WORDS = 2000;
 /** The models secret (DESIGN section 6) and its key names. */
-export const MODELS_SECRET = "kcw/prod/models";
+export const MODELS_SECRET = "/kcw/prod/models";
 const API_KEY = "deepseek_api_key";
 /** Optional: swap the OpenAI-compatible endpoint / the model id without a code change. */
 const BASE_URL_KEY = "deepseek_base_url";
